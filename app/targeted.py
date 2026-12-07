@@ -84,9 +84,7 @@ def web_search(domains, queries, windows, deduper, log):
                         continue
                     candidates.setdefault(link, (e, label))
         for link, (e, label) in candidates.items():
-            pub = _entry_date(e)
-            if not _in_windows(pub, windows):
-                continue
+            pub = _entry_date(e)  # date windows only limit paid social collection; web results are free
             title = re.sub(r"<[^>]+>", "", e.get("title") or "").strip()
             if label == "Google News" and " - " in title:
                 title = title.rsplit(" - ", 1)[0]
@@ -110,6 +108,7 @@ def run(*, domains, queries, instagram, tiktok, facebook=(), windows_text="", po
     windows = _windows(windows_text)
     deduper = Deduper()
     web_ids = web_search(domains, queries, windows, deduper, log)
+    log.append("Website results are stored whatever their date; the topic search decides relevance.")
     log.append(f"Websites: {len(web_ids)} new items stored")
     snaps = {}
     for platform, profiles in (("instagram", instagram), ("tiktok", tiktok), ("facebook", facebook)):
