@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Accounts</h1>
+<p class="sub">Relevant coverage in the last 7 days, after the Boolean and AI filters.</p>
+<div class="grid g2">
+{% for c in cards %}{% set s = c.stats %}{% set tot = (s.positive + s.neutral + s.negative) or 1 %}
+  <a class="card" href="{{ url_for('main.dashboard', slug=c.account.slug) }}" style="color:inherit;text-decoration:none">
+    <div class="row"><h2 style="margin:0">{{ c.account.name }}</h2><span class="spacer"></span><span class="muted small">Open dashboard →</span></div>
+    <div class="grid g3" style="margin-top:14px">
+      <div class="kpi"><div class="n">{{ s.relevant }}</div><div class="l">relevant items, 7 days</div></div>
+      <div class="kpi"><div class="n">{{ s.triage }}</div><div class="l">waiting in triage</div></div>
+      <div class="kpi"><div class="n">{{ s.pending }}</div><div class="l">awaiting AI filter</div></div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="sentbar"><i style="width:{{ 100*s.positive/tot }}%;background:var(--pos)"></i><i style="width:{{ 100*s.neutral/tot }}%;background:var(--neu)"></i><i style="width:{{ 100*s.negative/tot }}%;background:var(--neg)"></i></div>
+      <div class="small muted" style="margin-top:6px">{{ s.positive }} positive · {{ s.neutral }} neutral · {{ s.negative }} negative</div>
+    </div>
+  </a>
+{% endfor %}
+</div>
+<div class="card" style="margin-top:16px">
+  <div class="row"><h2 style="margin:0">Spend left</h2><span class="spacer"></span><a class="small" href="{{ url_for('main.admin') }}">Details</a></div>
+  <div class="grid g3" style="margin-top:12px">
+  {% for p in spend %}
+    <div><div class="row small"><b style="text-transform:capitalize">{{ p.provider }}</b><span class="spacer"></span><span class="muted">{{ p.remaining }} {{ p.unit }} left</span></div>
+    <div class="bar" style="margin-top:6px"><i style="width:{{ p.pct }}%"></i></div><div class="small muted">{{ p.spent }} of {{ p.cap }} {{ p.unit }} used ({{ p.period }})</div></div>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}

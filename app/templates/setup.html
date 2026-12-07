@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Set up VoxEureka Monitor</h1>
+<p class="sub">The database has no accounts yet.</p>
+{% if error %}<div class="flash error">Database error: {{ error }}</div>{% endif %}
+<div class="card">
+  <h2>Environment</h2>
+  <table>{% for k, v in cfg.items() %}<tr><td class="mono">{{ k }}</td><td>{{ '✓ set' if v else '– not set' }}</td></tr>{% endfor %}</table>
+  <form method="post" action="{{ url_for('main.admin_init') }}" class="row" style="margin-top:14px">
+    <label><input type="checkbox" name="samples" value="1" checked> Include labelled sample data</label>
+    <button class="btn primary">Create schema and seed accounts</button>
+  </form>
+</div>
+{% endblock %}

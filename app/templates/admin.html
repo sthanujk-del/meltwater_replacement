@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Spend caps, source health and manual collection runs.</p>
+<div class="grid g3">
+{% for p in spend %}
+  <div class="card"><div class="row"><h3 style="margin:0;text-transform:capitalize">{{ p.provider }}</h3><span class="spacer"></span><span class="small muted">{{ p.period }}</span></div>
+  <div class="kpi" style="margin-top:8px"><div class="n">{{ p.remaining }}</div><div class="l">{{ p.unit }} left of {{ p.cap }}</div></div>
+  <div class="bar" style="margin-top:8px"><i style="width:{{ p.pct }}%"></i></div></div>
+{% endfor %}
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Run collection now</h2>
+  <div class="row">
+    <form method="post" action="{{ url_for('main.admin_run', job='news') }}"><button class="btn primary">News (last 24h)</button></form>
+    <form method="post" action="{{ url_for('main.admin_run', job='backfill') }}"><button class="btn">News 7-day backfill</button></form>
+    <form method="post" action="{{ url_for('main.admin_run', job='social') }}"><button class="btn">Social (Bright Data + YouTube)</button></form>
+    <form method="post" action="{{ url_for('main.admin_run', job='filter') }}"><button class="btn">Run AI filter</button></form>
+    <form method="post" action="{{ url_for('main.admin_run', job='counts') }}"><button class="btn">Recompute daily counts</button></form>
+  </div>
+  <p class="small muted">Each run stops after {{ config_budget|default('about 4') }} minutes and leaves the rest for the next run. Scheduled runs: see DECISIONS.md.</p>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="card"><h2>Environment</h2><table>{% for k, v in cfg.items() %}<tr><td class="mono small">{{ k }}</td><td>{{ '✓ set' if v else '– not set' }}</td></tr>{% endfor %}</table></div>
+  <div class="card"><h2>Data</h2><table>
+    <tr><td>Items stored</td><td class="right">{{ counts['items'] }}</td></tr>
+    <tr><td>Sample items</td><td class="right">{{ counts['sample'] }}</td></tr>
+    <tr><td>Search matches</td><td class="right">{{ counts['matches'] }}</td></tr>
+    <tr><td>AI verdicts</td><td class="right">{{ counts['verdicts'] }}</td></tr>
+    <tr><td>Rejected fingerprints (30-day purge)</td><td class="right">{{ counts['rejected'] }}</td></tr></table>
+    <div class="row" style="margin-top:10px">
+      <form method="post" action="{{ url_for('main.clear_samples') }}"><button class="btn small">Remove sample data</button></form>
+      <form method="post" action="{{ url_for('main.admin_init') }}"><button class="btn small">Re-run schema + seed (idempotent)</button></form>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px"><h2>Source health</h2>
+<table><tr><th>Source</th><th>Last success</th><th>Last count</th><th>Last error</th></tr>
+{% for h in health %}<tr><td class="small">{{ h.source }}</td><td class="small">{{ h.last_success|ago if h.last_success else 'never' }}</td><td>{{ h.last_count if h.last_count is not none else '' }}</td><td class="small" style="color:var(--neg)">{{ (h.last_error or '')[:120] }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted small">No collection has run yet.</td></tr>{% endfor %}</table></div>
+
+<div class="card" style="margin-top:16px"><h2>Recent job runs</h2>
+<table>{% for r in runs %}<tr><td class="small"><b>{{ r.job }}</b><div class="muted">{{ r.started_at|ago }}</div></td><td>{% if r.ok %}<span class="pill positive">ok</span>{% elif r.ok is none %}<span class="pill pending">running</span>{% else %}<span class="pill negative">failed</span>{% endif %}</td><td class="small mono" style="word-break:break-word">{{ (r.summary or '')[:300] }}</td></tr>
+{% else %}<tr><td class="muted small">None yet.</td></tr>{% endfor %}</table></div>
+
+<div class="card" style="margin-top:16px" id="terms"><h2>Collection terms and tracked accounts</h2>
+<p class="small muted">Social accounts marked <i>unconfirmed</i> are best guesses and are not collected (no Bright Data spend) until confirmed.</p>
+<table><tr><th>Platform</th><th>Account</th><th>Term / handle</th><th>Type</th><th></th></tr>
+{% for t in terms %}<tr><td>{{ t.platform }}</td><td class="small">{{ t.account_name }}</td><td class="small mono" style="word-break:break-all">{{ t.term_or_handle }}</td><td class="small">{{ t.type }}</td>
+<td class="right">{% if t.type == 'account' %}<form method="post" action="{{ url_for('main.confirm_term', term_id=t.id) }}"><button class="btn small">{{ '✓ confirmed' if t.confirmed else 'Confirm' }}</button></form>{% endif %}</td></tr>{% endfor %}</table>
+<form method="post" action="{{ url_for('main.add_term') }}" class="row" style="margin-top:12px">
+  <select name="account_id">{% for a in nav_accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
+  <select name="platform">{% for p in ['news','facebook','instagram','tiktok','youtube'] %}<option>{{ p }}</option>{% endfor %}</select>
+  <select name="type"><option>keyword</option><option>hashtag</option><option>account</option></select>
+  <input type="text" name="term_or_handle" placeholder="Keyword, #hashtag or profile URL" required style="flex:1">
+  <button class="btn">Add</button>
+</form></div>
+
+<div class="card" style="margin-top:16px"><h2>Spend log</h2>
+<table>{% for s in spend_log %}<tr><td class="small">{{ s.provider }}</td><td class="small">{{ s.units }}</td><td class="small">${{ '%.4f'|format(s.est_cost_usd) }}</td><td class="small muted">{{ s.note }}</td><td class="small muted">{{ s.created_at|ago }}</td></tr>
+{% else %}<tr><td class="muted small">No paid calls yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

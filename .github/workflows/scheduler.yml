@@ -1,0 +1,28 @@
+# Frequent polling for the Vercel app (Vercel Hobby cron only allows daily jobs).
+# Set repository secrets APP_URL (e.g. https://voxeureka-monitor.vercel.app) and CRON_SECRET (same value as in Vercel).
+name: scheduler
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # news every 15 minutes, AI filter after it
+    - cron: "5 */2 * * *"    # social every 2 hours
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "news | social | filter | all"
+        default: "all"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Call cron endpoints
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ github.event.inputs.job }}
+        run: |
+          if [ -z "$APP_URL" ]; then echo "APP_URL secret not set; skipping"; exit 0; fi
+          call() { curl -sS --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/$1" | head -c 2000; echo; }
+          if [ -n "$INPUT_JOB" ]; then call "$INPUT_JOB"; exit 0; fi
+          if [ "$SCHEDULE" = "5 */2 * * *" ]; then call social; call filter; else call "news?days=1"; call filter; fi

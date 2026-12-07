@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ a.name }} · VoxEureka Monitor{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="row"><div><h1>{{ a.name }}</h1><p class="sub">Coverage that passed the Boolean search and the AI relevance filter.</p></div>
+<span class="spacer"></span>
+<a class="btn" href="{{ url_for('main.searches', slug=a.slug) }}">Boolean searches</a>
+<a class="btn" href="{{ url_for('main.triage', account=a.slug) }}">Triage ({{ stats.triage }})</a></div>
+
+<div class="card brief">
+  <div class="row"><h2 style="margin:0">AI brief · last 7 days</h2>
+  {% if brief and brief.is_sample %}<span class="pill sample">SAMPLE</span>{% endif %}
+  <span class="spacer"></span>
+  {% if brief %}<span class="small muted">{{ brief.model }} · {{ brief.created_at|ago }}</span>{% endif %}
+  <form method="post" action="{{ url_for('main.regenerate_brief', slug=a.slug) }}"><button class="btn small">Regenerate</button></form></div>
+  <div style="margin-top:10px">
+  {% if brief %}<ul>{% for line in brief.body.splitlines() if line.strip() %}<li>{{ line.lstrip('-•* ').strip() }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">No brief yet. Press Regenerate (uses Claude Sonnet; needs ANTHROPIC_API_KEY).</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid g4" style="margin-top:16px">
+  <div class="card kpi"><div class="n">{{ stats.relevant }}</div><div class="l">relevant, 7 days</div></div>
+  <div class="card kpi"><div class="n" style="color:var(--pos)">{{ stats.positive }}</div><div class="l">positive</div></div>
+  <div class="card kpi"><div class="n" style="color:var(--neg)">{{ stats.negative }}</div><div class="l">negative</div></div>
+  <div class="card kpi"><div class="n">{{ stats.pending }}</div><div class="l">awaiting AI filter</div></div>
+</div>
+
+<div class="grid g3" style="margin-top:16px">
+  <div class="card" style="grid-column:span 2"><h3>Volume, last 30 days <span class="small muted">· click a bar to filter the feed</span></h3><div class="chart-box"><canvas id="volume"></canvas></div></div>
+  <div class="card"><h3>Sentiment towards {{ a.name }}</h3><div class="chart-box"><canvas id="sentiment"></canvas></div></div>
+</div>
+<div class="grid g2" style="margin-top:16px">
+  <div class="card"><h3>Top outlets and authors</h3><div class="chart-box"><canvas id="outlets"></canvas></div></div>
+  <div class="card"><h3>Top social posts by engagement</h3><div id="top-social" class="small muted">Loading…</div></div>
+</div>
+
+<div class="card" style="margin-top:16px" id="feed-card">
+  <div class="row"><h2 style="margin:0">Feed</h2><span class="spacer"></span><a class="small" href="{{ url_for('main.dashboard', slug=a.slug) }}#feed-card">Clear filters</a></div>
+  <form class="filters" id="filters" hx-get="{{ url_for('main.feed', slug=a.slug) }}" hx-target="#feed" hx-trigger="change" style="margin-top:10px">
+    <select name="source_type"><option value="">All sources</option><option value="news" {{ 'selected' if args.source_type=='news' }}>News</option><option value="social" {{ 'selected' if args.source_type=='social' }}>Social</option></select>
+    <select name="platform"><option value="">All platforms</option>{% for p in platforms %}<option value="{{ p }}" {{ 'selected' if args.platform==p }}>{{ 'news sites' if p=='web' else p }}</option>{% endfor %}</select>
+    <select name="sentiment"><option value="">Any sentiment</option>{% for s in ['positive','neutral','negative'] %}<option {{ 'selected' if args.sentiment==s }}>{{ s }}</option>{% endfor %}</select>
+    <select name="language"><option value="">Any language</option>{% for l in langs %}<option {{ 'selected' if args.language==l }}>{{ l }}</option>{% endfor %}</select>
+    <input type="date" name="date_from" value="{{ args.date_from or '' }}" title="From"> <input type="date" name="date_to" value="{{ args.date_to or '' }}" title="To">
+    <input type="hidden" name="day" value="{{ args.day or '' }}"><input type="hidden" name="outlet" value="{{ args.outlet or '' }}">
+    <span id="chip" class="small"></span>
+  </form>
+  <div id="feed">{% include "_feed.html" %}</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const SLUG = {{ a.slug|tojson }};
+function setFilter(name, value, label){
+  const f = document.getElementById('filters');
+  if (name === 'day' || name === 'outlet') { f.elements[name].value = value; }
+  else { f.elements[name].value = value; }
+  document.getElementById('chip').innerHTML = label ? `Filtered by <b>${label}</b>` : '';
+  htmx.trigger(f, 'change');
+  document.getElementById('feed-card').scrollIntoView({behavior:'smooth'});
+}
+document.addEventListener('DOMContentLoaded', async () => {
+  const d = await (await fetch(`/a/${SLUG}/charts.json`)).json();
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  const vol = new Chart(document.getElementById('volume'), {type:'bar',
+    data:{labels:d.volume.labels.map(l=>l.slice(5)), datasets:[
+      {label:'News', data:d.volume.news, backgroundColor:accent, stack:'s'},
+      {label:'Social', data:d.volume.social, backgroundColor:'#9dbdf0', stack:'s'}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}, scales:{x:{grid:{display:false}}, y:{beginAtZero:true, ticks:{precision:0}}},
+      onClick:(e, els)=>{ if(!els.length) return; const i = els[0].index; const ds = els[0].datasetIndex;
+        const f = document.getElementById('filters'); f.elements['source_type'].value = ds===0?'news':'social';
+        setFilter('day', d.volume.labels[i], `${d.volume.labels[i]} · ${ds===0?'news':'social'}`); }}});
+  const sl = ['positive','neutral','negative'];
+  new Chart(document.getElementById('sentiment'), {type:'doughnut',
+    data:{labels:sl, datasets:[{data:sl.map(s=>d.sentiment[s]), backgroundColor:['#1f9d55','#8a94a6','#d64545']}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}, cutout:'62%',
+      onClick:(e, els)=>{ if(els.length) setFilter('sentiment', sl[els[0].index], sl[els[0].index]); }}});
+  new Chart(document.getElementById('outlets'), {type:'bar',
+    data:{labels:d.outlets.map(o=>o.outlet), datasets:[{label:'Items', data:d.outlets.map(o=>o.n), backgroundColor:accent}]},
+    options:{indexAxis:'y', maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true, ticks:{precision:0}}, y:{grid:{display:false}}},
+      onClick:(e, els)=>{ if(els.length) setFilter('outlet', d.outlets[els[0].index].outlet, d.outlets[els[0].index].outlet); }}});
+  const ts = document.getElementById('top-social');
+  if(!d.top_social.length){ ts.textContent = 'No relevant social posts yet.'; return; }
+  const fmt = n => n==null ? '–' : n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(1)+'K' : n;
+  ts.innerHTML = '<table>' + d.top_social.map(p => `<tr><td><span class="pill platform">${p.platform}</span></td>
+    <td><a href="${p.url}">${(p.title||'').replace(/</g,'&lt;').slice(0,80)}</a><div class="muted">${p.outlet_or_author||''}</div></td>
+    <td class="right" style="white-space:nowrap">❤ ${fmt(p.metrics.likes)}<br>💬 ${fmt(p.metrics.comments)}${p.metrics.views!=null?'<br>▶ '+fmt(p.metrics.views):''}</td></tr>`).join('') + '</table>';
+});
+</script>
+{% endblock %}

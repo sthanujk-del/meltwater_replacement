@@ -1,0 +1,26 @@
+{% for it in items %}
+<div class="feed-item">
+  <div>
+    <a class="t" href="{{ url_for('main.item', item_id=it.id) }}">{{ it.title or '(untitled)' }}</a>
+    <div class="meta">
+      <span class="pill platform">{{ 'news' if it.platform == 'web' else it.platform }}</span>
+      <span>{{ it.outlet_or_author or '' }}</span><span>·</span><span>{{ it.published_at|ago }}</span>
+      {% if it.language %}<span class="pill">{{ it.language }}</span>{% endif %}
+      {% if it.verdict %}<span class="pill {{ it.sentiment }}">{{ it.sentiment }}</span>{% else %}<span class="pill pending">awaiting AI filter</span>{% endif %}
+      {% if it.is_sample %}<span class="pill sample">SAMPLE</span>{% endif %}
+    </div>
+    {% if it.reason %}<div class="reason">AI: {{ it.reason }}</div>{% endif %}
+  </div>
+  <div class="metrics">{% if it.source_type == 'social' %}
+    {% if it.metrics.get('likes') is not none %}<span title="likes">❤ {{ it.metrics.likes|fmtnum }}</span>{% endif %}
+    {% if it.metrics.get('comments') is not none %}<span title="comments">💬 {{ it.metrics.comments|fmtnum }}</span>{% endif %}
+    {% if it.metrics.get('views') is not none %}<span title="views">▶ {{ it.metrics.views|fmtnum }}</span>{% endif %}
+    {% if it.metrics.get('shares') is not none %}<span title="shares">↗ {{ it.metrics.shares|fmtnum }}</span>{% endif %}
+  {% endif %}</div>
+</div>
+{% else %}
+<p class="muted">No items match these filters.</p>
+{% endfor %}
+{% if items|length == 40 %}{% set nq = args.to_dict() %}{% set _ = nq.update({'offset': (offset|default(0)) + 40}) %}
+<div id="more-{{ offset|default(0) }}"><button class="btn small" hx-get="{{ url_for('main.feed', slug=a.slug, **nq) }}" hx-target="#more-{{ offset|default(0) }}" hx-swap="outerHTML">Load more</button></div>
+{% endif %}

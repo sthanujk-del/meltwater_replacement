@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ a.name }} · Boolean searches</h1>
+<p class="sub">Stage 1 of the relevance filter. Searches re-run over stored items on save; editing never calls a paid API.</p>
+<div class="card">
+<table><tr><th>Name</th><th>Category</th><th>Version</th><th>Matches</th><th>Updated</th><th>Status</th><th></th></tr>
+{% for s in searches %}
+<tr><td><a href="{{ url_for('main.editor', search_id=s.id) }}"><b>{{ s.name }}</b></a></td><td>{{ s.category }}</td><td>v{{ s.version }}</td><td>{{ s.n_matches }}</td>
+<td class="small muted">{{ s.updated_at|ago }} by {{ s.updated_by }}</td>
+<td>{% if s.is_active %}<span class="pill positive">active</span>{% else %}<span class="pill">paused</span>{% endif %}</td>
+<td class="right"><form method="post" action="{{ url_for('main.toggle_search', search_id=s.id) }}"><button class="btn small">{{ 'Pause' if s.is_active else 'Activate' }}</button></form></td></tr>
+{% endfor %}</table>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>New search</h2>
+<form method="post" action="{{ url_for('main.new_search', slug=a.slug) }}" class="row">
+  <input type="text" name="name" placeholder="Name, e.g. Competitors" required>
+  <select name="category">{% for c in ['company','competitor','industry','spokesperson','issues'] %}<option>{{ c }}</option>{% endfor %}</select>
+  <button class="btn primary">Create and edit</button>
+</form>
+</div>
+{% endblock %}

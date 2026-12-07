@@ -1,0 +1,56 @@
+:root{--accent:#1c69d4;--accent-soft:#e8f0fc;--ink:#16191d;--muted:#667085;--line:#e4e7ec;--bg:#f7f8fa;--card:#fff;
+--pos:#1f9d55;--neu:#8a94a6;--neg:#d64545;--warn:#b7791f;--radius:10px;font-size:15px}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;color:var(--ink);background:var(--bg);line-height:1.45}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+header.top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header.top .wrap{display:flex;align-items:center;gap:18px;height:56px;flex-wrap:wrap}
+.brand{font-weight:700;color:var(--ink);letter-spacing:-.01em}.brand span{color:var(--accent)}
+nav a{color:var(--muted);margin-right:14px;font-size:14px}nav a.on,nav a:hover{color:var(--ink);text-decoration:none}
+.badge{display:inline-block;min-width:20px;padding:1px 7px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;text-align:center}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+main.wrap{padding-top:22px;padding-bottom:60px}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.02em}h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.kpi .n{font-size:28px;font-weight:700;letter-spacing:-.02em}.kpi .l{color:var(--muted);font-size:13px}
+.btn{display:inline-block;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 12px;border-radius:8px;font-size:14px;cursor:pointer;font-family:inherit}
+.btn:hover{border-color:#cfd4dc;text-decoration:none}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:4px 9px;font-size:13px}.btn[disabled]{opacity:.5;cursor:not-allowed}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);color:var(--muted);background:#fff;white-space:nowrap}
+.pill.positive{color:var(--pos);border-color:#bfe5cf;background:#f0faf4}.pill.negative{color:var(--neg);border-color:#f2c4c4;background:#fdf3f3}
+.pill.neutral{color:#556}.pill.pending{color:var(--warn);border-color:#f0dcb4;background:#fdf8ee}
+.pill.sample{color:#7a4fd1;border-color:#d9c9f6;background:#f6f1fe}.pill.uncertain{color:var(--warn);border-color:#f0dcb4}
+.pill.platform{color:var(--accent);border-color:#c9daf6;background:var(--accent-soft)}
+.flash{padding:10px 14px;border-radius:8px;margin-bottom:14px;border:1px solid var(--line);background:#fff}
+.flash.ok{border-color:#bfe5cf;background:#f0faf4}.flash.error{border-color:#f2c4c4;background:#fdf3f3}
+.sample-banner{background:#f6f1fe;border-bottom:1px solid #e4d8fb;color:#5b37a8;font-size:13px;padding:6px 0;text-align:center}
+.feed-item{display:grid;grid-template-columns:1fr auto;gap:6px 14px;padding:14px 0;border-top:1px solid var(--line)}
+.feed-item:first-child{border-top:0}.feed-item .t{font-weight:600}.feed-item .meta{color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.feed-item .reason{color:var(--muted);font-size:13px}.metrics{display:flex;gap:12px;font-size:13px;color:var(--muted)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+select,input[type=text],input[type=date],textarea{font-family:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500;border-top:0}
+.brief ul{margin:0;padding-left:18px}.brief li{margin:6px 0}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent)}
+.sentbar{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--line)}.sentbar i{display:block}
+.muted{color:var(--muted)}.small{font-size:13px}.right{text-align:right}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spacer{flex:1}
+/* editor */
+.editor-wrap{position:relative;border:1px solid var(--line);border-radius:var(--radius);background:#fff;height:460px;overflow:hidden}
+.editor-wrap pre,.editor-wrap textarea{margin:0;padding:14px;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,"Noto Sans Mono CJK SC",monospace;white-space:pre-wrap;word-wrap:break-word;position:absolute;inset:0;overflow:auto;tab-size:2}
+.editor-wrap textarea{color:transparent;background:transparent;caret-color:var(--ink);border:0;resize:none;outline:none;z-index:2}
+.editor-wrap pre{z-index:1;color:var(--ink);pointer-events:none}
+.hl-op{color:#c2410c;font-weight:700}.hl-near{color:#7c3aed;font-weight:700}.hl-ph{color:#0f766e}.hl-cm{color:#98a2b3;font-style:italic}
+.hl-field{color:#1d4ed8;font-weight:600}.hl-paren{color:#98a2b3}.hl-err{background:#fde2e2;outline:1px solid var(--neg)}.hl-warn{text-decoration:underline wavy var(--warn)}
+.status{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:14px}
+.status.ok{border-color:#bfe5cf}.status.err{border-color:#f2c4c4;background:#fdf3f3}
+.warnlist{margin:6px 0 0;padding-left:18px;font-size:13px;color:#7a5a12;max-height:170px;overflow:auto}.warnlist li{cursor:pointer}
+.diff-add{color:var(--pos);font-weight:600}.diff-rem{color:var(--neg);font-weight:600}
+.preview li{margin:4px 0;font-size:13px}
+.triage-item{padding:14px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;margin-bottom:10px}
+.triage-item.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+kbd{font-family:ui-monospace,monospace;font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:#fff}
+.chart-box{position:relative;height:240px}

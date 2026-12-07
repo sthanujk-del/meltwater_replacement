@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }} · {{ s.account_name }}{% endblock %}
+{% block content %}
+<div class="row"><div><h1>{{ s.account_name }} · {{ s.name }}</h1>
+<p class="sub">v{{ s.version }} · {{ s.category }} · last saved {{ s.updated_at|ago }} by {{ s.updated_by }}. Changes are checked live against every stored item; saving never calls a paid API.</p></div>
+<span class="spacer"></span><a class="btn" href="{{ url_for('main.searches', slug=s.slug) }}">All searches</a></div>
+
+<div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div>
+    <div class="editor-wrap"><pre id="hl" aria-hidden="true"></pre><textarea id="q" spellcheck="false" autocomplete="off">{{ s.query_text }}</textarea></div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="note" placeholder="Change note (optional)" style="flex:1;min-width:200px">
+      <button class="btn" id="reset" type="button">Discard changes</button>
+      <button class="btn primary" id="save" type="button" disabled>Save as v{{ s.version + 1 }}</button>
+    </div>
+    <div id="saved" class="small" style="margin-top:8px"></div>
+  </div>
+  <div>
+    <div id="status" class="status">Checking…</div>
+    <div class="card" style="margin-top:12px">
+      <div class="row"><h3 style="margin:0">Diff against saved v{{ s.version }}</h3></div>
+      <div id="diff" class="small" style="margin-top:6px">–</div>
+      <ul id="diffpreview" class="preview" style="padding-left:16px;margin:6px 0 0"></ul>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3>Top 20 matches</h3>
+      <ul id="preview" class="preview" style="padding-left:16px;margin:0"></ul>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3>Version history</h3>
+      <table>{% for v in versions %}
+        <tr><td><b>v{{ v.version }}</b>{% if v.version == s.version %} <span class="pill positive">current</span>{% endif %}</td>
+        <td class="small">{{ v.note or '' }}<div class="muted">{{ v.created_at|ago }} · {{ v.created_by }}</div></td>
+        <td class="right" style="white-space:nowrap"><a class="small" href="{{ url_for('main.version_text', search_id=s.id, version=v.version) }}" target="_blank">view</a>
+        {% if v.version != s.version %}<form method="post" action="{{ url_for('main.revert_search', search_id=s.id, version=v.version) }}" style="display:inline"><button class="btn small">Revert</button></form>{% endif %}</td></tr>
+      {% endfor %}</table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const SEARCH_ID = {{ s.id }};
+const SAVED = {{ s.query_text|tojson }};
+</script>
+<script src="{{ url_for('static', filename='editor.js') }}"></script>
+{% endblock %}

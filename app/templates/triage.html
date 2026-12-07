@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row"><div><h1>Triage inbox</h1>
+<p class="sub">Items Claude marked <i>uncertain</i>. Your decisions are stored and used as examples for the AI filter.
+Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>R</kbd> relevant, <kbd>X</kbd> irrelevant (deletes it and fingerprints the URL).</p></div>
+<span class="spacer"></span>
+<form method="get" class="row"><select name="account" onchange="this.form.submit()"><option value="">All accounts</option>{% for a in nav_accounts %}<option value="{{ a.slug }}" {{ 'selected' if slug==a.slug }}>{{ a.name }}</option>{% endfor %}</select></form></div>
+<div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+<div id="list">
+{% for r in rows %}
+  <div class="triage-item" data-item="{{ r.id }}" data-account="{{ r.account_id }}" tabindex="-1">
+    <div class="row small muted"><b style="color:var(--ink)">{{ r.account_name }}</b><span class="pill platform">{{ 'news' if r.platform=='web' else r.platform }}</span>{{ r.outlet_or_author }} · {{ r.published_at|ago }}{% if r.is_sample %} <span class="pill sample">SAMPLE</span>{% endif %}</div>
+    <div style="margin:6px 0"><a href="{{ url_for('main.item', item_id=r.id) }}"><b>{{ r.title }}</b></a></div>
+    <div class="small">{{ (r.body or '')[:280] }}{% if (r.body or '')|length > 280 %}…{% endif %}</div>
+    <div class="small muted" style="margin-top:6px">AI: {{ r.reason }}</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn small" data-decide="relevant">Relevant <kbd>R</kbd></button>
+      <button class="btn small" data-decide="irrelevant">Irrelevant <kbd>X</kbd></button>
+      <a class="small" href="{{ r.url }}" target="_blank" rel="noopener">Original ↗</a>
+    </div>
+  </div>
+{% else %}
+  <div class="card muted">Inbox zero. Nothing waiting for review.</div>
+{% endfor %}
+</div>
+<div class="card"><h3>Recent decisions</h3>
+<table>{% for t in recent %}<tr><td><span class="pill {{ 'positive' if t.decision=='relevant' else 'negative' }}">{{ t.decision }}</span></td><td class="small">{{ t.title }}<div class="muted">{{ t.account_name }} · {{ t.created_at|ago }}</div></td></tr>
+{% else %}<tr><td class="muted small">None yet.</td></tr>{% endfor %}</table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  let idx = 0;
+  const items = () => Array.from(document.querySelectorAll('.triage-item'));
+  function select(i){ const xs = items(); if (!xs.length) return; idx = Math.max(0, Math.min(i, xs.length - 1));
+    xs.forEach((el, j) => el.classList.toggle('sel', j === idx)); xs[idx].scrollIntoView({block:'nearest', behavior:'smooth'}); }
+  async function decide(el, decision){
+    el.style.opacity = .4;
+    await fetch(`/triage/${el.dataset.item}/${el.dataset.account}/${decision}`, {method:'POST', headers:{'HX-Request':'true'}});
+    el.remove(); select(idx);
+    const b = document.querySelector('header .badge'); if (b){ const n = (+b.textContent) - 1; b.textContent = n; if (n <= 0) b.remove(); }
+    if (!items().length) document.getElementById('list').innerHTML = '<div class="card muted">Inbox zero. Nothing waiting for review.</div>';
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-decide]'); if (b) decide(b.closest('.triage-item'), b.dataset.decide); });
+  document.addEventListener('keydown', e => {
+    if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+    const xs = items(); if (!xs.length) return;
+    const k = e.key.toLowerCase();
+    if (k === 'j') select(idx + 1); else if (k === 'k') select(idx - 1);
+    else if (k === 'r') decide(xs[idx], 'relevant'); else if (k === 'x') decide(xs[idx], 'irrelevant');
+  });
+  select(0);
+})();
+</script>
+{% endblock %}
