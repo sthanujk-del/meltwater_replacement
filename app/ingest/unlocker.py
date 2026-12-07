@@ -26,5 +26,8 @@ def fetch(url: str, country: str = "my", timeout: float = 60) -> str:
     ok = r.status_code == 200
     # Bright Data bills successful requests only; record failures with zero cost so they still show up
     spend.record("unlocker", 1 if ok else 0, config.UNLOCKER_USD_PER_REQUEST if ok else 0.0, note=url[:200])
-    r.raise_for_status()
+    if not ok:
+        # surface Bright Data's own reason (body / x-brd-err headers) so a misconfigured zone is obvious
+        reason = " ".join(f"{k}={v}" for k, v in r.headers.items() if k.lower().startswith("x-brd-err")) or ""
+        raise RuntimeError(f"Bright Data Web Unlocker {r.status_code}: {r.text[:200].strip()} {reason}".strip())
     return r.text

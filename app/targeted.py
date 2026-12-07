@@ -158,7 +158,7 @@ def web_search(domains, queries, windows, deduper, log, article_budget=15):
                         candidates.setdefault(link, (e, "site"))
             except Exception as e:
                 health(name, False, error=str(e))
-                log.append(f"{name} '{qtext}': failed ({str(e)[:80]})")
+                log.append(f"{name} '{qtext}': failed ({str(e)[:300]})")
         budget = [article_budget]
         for link, (e, label) in candidates.items():
             pub = _entry_date(e)  # date windows only limit paid social collection; web results are free
