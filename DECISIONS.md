@@ -10,7 +10,7 @@ Choices made while building autonomously (per CLAUDE.md). Newest context first w
 - **Time budget**: every job stops after `JOB_TIME_BUDGET` (240 s) and leaves the rest for the next run, to stay inside Vercel's 300 s function limit.
 - **Schema setup**: idempotent `app/schema.sql`. Run it from the setup page (first visit), Admin → "Re-run schema + seed", `GET /api/cron/init`, or `python scripts/init_db.py`.
 - **Front-end libraries vendored** (`app/static/vendor/`: htmx 2.0.4, Chart.js 4.4.7) so the demo does not depend on a CDN.
-- **Optional password**: set `APP_PASSWORD` to put HTTP basic auth in front of every page except cron and `/healthz`.
+- **Optional password**: set `APP_PASSWORD` to require a sign-in (simple password form at `/login`, signed session cookie; HTTP basic auth also accepted) on every page except cron and `/healthz`. Added because the browser pane used for remote testing cannot show basic-auth dialogs.
 
 ## Data and sample data
 - **Blocked checkpoints stubbed with labelled sample data.** At build time this environment had no API keys (Anthropic, Bright Data, YouTube) and outbound access to Google News and Malaysian outlets was blocked by the sandbox network policy. All ingestion code is written against the real APIs, but the seeded demo uses 45 fictional items (`app/seed_data/sample_data.py`) with `is_sample = TRUE`, URLs on `sample.invalid`, a purple **SAMPLE** pill everywhere, and a banner. They go through the real Boolean engine and the real verdict/deletion code; their verdicts are pre-labelled (model shown as "sample (pre-labelled)") instead of coming from Claude. No quotes are attributed to real people. Remove them with Admin → "Remove sample data".
