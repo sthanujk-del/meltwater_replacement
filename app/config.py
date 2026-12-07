@@ -25,7 +25,7 @@ BD_DATASET_INSTAGRAM_POSTS = os.environ.get("BD_DATASET_INSTAGRAM_POSTS", "gd_lk
 BD_DATASET_TIKTOK_POSTS = os.environ.get("BD_DATASET_TIKTOK_POSTS", "gd_lu702nij2f790tmv9h")
 BD_POSTS_PER_PROFILE = int(os.environ.get("BD_POSTS_PER_PROFILE", "10"))
 # Bright Data Web Unlocker (website scraping through Malaysian IPs). Optional: name of a Web Unlocker zone.
-BRIGHTDATA_UNLOCKER_ZONE = os.environ.get("BRIGHTDATA_UNLOCKER_ZONE")
+BRIGHTDATA_UNLOCKER_ZONE = os.environ.get("BRIGHTDATA_UNLOCKER_ZONE", "website_scrape")  # zone name, not a secret
 CAP_UNLOCKER_REQUESTS = int(os.environ.get("CAP_UNLOCKER_REQUESTS", "2000"))  # ~USD 3 at USD 1.50 per 1,000
 UNLOCKER_USD_PER_REQUEST = 0.0015
 
