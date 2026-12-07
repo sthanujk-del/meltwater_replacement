@@ -1,0 +1,43 @@
+(("BMW Group Malaysia" OR "BMW Malaysia" OR "MINI Malaysia" OR "马来西亚MINI" OR "大马MINI" OR "BMW Motorrad Malaysia" OR "大马BMW集团" or "马来西亚BMW集团" OR "大马 BMW 集团" or "马来西亚 BMW 集团" OR "大马宝马集团" or "马来西亚宝马集团" OR "大马宝马集团" or "马来西亚宝马集团"or "ENvision.NEXT")
+
+OR
+
+!!Link to name of country!!
+(
+(("BMW Group" OR "BMW Motorrad" OR "BMW Shorties" OR "BMW Concept" OR "BMW i" OR "Retail.NEXT" OR "Envision.NEXT" OR "BMW Charging" OR "BMW Wallbox" OR "BMW i Wallbox" OR "BMW 330e" OR "BMW 530e" OR "BMW 740Le" OR "BMW M" OR "BMW M2" OR "BMW M3" OR "BMW M4" OR "BMW M5" OR "BMW M6" OR "BMW M8" OR "BMWM340i" OR "BMW X1" OR "BMW X2" OR "BMW X3" OR "BMW X4" OR "BMW X5" OR "BMW X6" OR "BMW X7" OR "BMW i3s" OR "BMW i8 Coupe" OR "BMW i8 Roadster" OR "BMW iX" OR "BMW iX1" OR "BMW iX2" OR "BMW iX3" OR "BMW XM" OR "BMW Z4" OR "BMW i4" OR "BMW i5" OR "BMW i7" OR "BMW i8" OR "MINI Countryman" OR "MINI Clubman" OR "MINI Aceman" OR "MINI Paceman" OR "MINI Cooper S" OR "MINI Cooper SE" OR "MINI Electric" OR "MINI 3 Door" OR "MINI 5 Door" OR "MINI Convertible" OR "MINI Hatch" OR "MINI John Cooper Works" OR "MINI JCW" OR "John Cooper Works" or "Clubhouse")
+
+OR
+
+(("1 Series" OR "2 Series" OR "3 Series" OR "4 Series" OR "5 Series" OR "6 Series" OR "7 Series" OR "8 Series" OR "i Series" OR "X Series" OR "Shorties" OR "HP4 Race" OR "S 1000 RR" OR "R 1200 RS" OR "K 1600 B" OR "K 1600 Grand America" OR "K 1600 GTL" OR "K 1600 GT" OR "R 1200 RT" OR "R 1200 R" OR "S 1000 R" OR "G 310 R" OR "R nineT" OR "R nineT Pure" OR "R nineT Racer" OR "R nineT Scrambler" OR "R nineT Urban GS" OR "R 1200 GS Adventure" OR "R 1200 GS" OR "S 1000 XR" OR "F 850 GS" OR "G 310 GS" OR "C 650 Sport" OR "C 650 GT" OR "C 400 GT" OR "C 400 X" OR "R 1250 RT" OR "F 750 GS" OR "S 1000 RR" OR "R 18 First Edition" OR "CE 02" OR "CE 04" OR "CE02" OR "CE04" OR "iX" OR "iX1" OR "iX2" OR "iX3" OR "i4" OR "i5" OR "i7" OR "i8" OR "XM" OR "Z4" OR "Sports Activity Vehicle" OR "SAV" OR "Sports Activity Coupe" OR "SAC") NEAR/10 "BMW")
+
+OR
+
+(("Sashi Ambi" OR "Sashi Ambihaipahan" OR "Benjamin Nagel" OR "Matthias Schlesiger" OR "Linnet Yew" OR "David Kim" OR "Tan Ju-Leen" OR "Florian Kuenstner") NEAR/20 ("BMW" OR "MINI" OR "Motorrad"))
+
+OR
+
+(("recall" OR "fire" OR "thermal runaway" OR "airbag" OR "expensive" OR "not worth" OR "overrated" OR "tyre blowup" OR "headlamps" OR "service" OR "aftersales") NEAR/20 ("BMW" OR "MINI" OR "Motorrad")))
+
+near/10
+(Malaysia* OR Malay OR "Msia" OR "M'sia" OR 马来西亚 OR 馬來西亞 OR "🇲🇾"))
+
+OR
+
+
+!!Link to language and location!!
+((("BMW Group" OR "BMW集团" OR “BMW 集团" OR "BMW Motorrad" OR "BMW Shorties" OR "BMW Concept" OR "BMW i" OR "Retail.NEXT" OR "Envision.NEXT" OR "BMW Charging" OR "BMW Wallbox" OR "BMW i Wallbox" OR "BMW 330e" OR "BMW 530e" OR "BMW 740Le" OR "BMW M" OR "BMW M2" OR "BMW M3" OR "BMW M4" OR "BMW M5" OR "BMW M6" OR "BMW M8" OR "BMWM340i" OR "BMW X1" OR "BMW X2" OR "BMW X3" OR "BMW X4" OR "BMW X5" OR "BMW X6" OR "BMW X7" OR "BMW i3s" OR "BMW i8 Coupe" OR "BMW i8 Roadster" OR "BMW iX" OR "BMW iX1" OR "BMW iX2" OR "BMW iX3" OR "BMW XM" OR "BMW Z4" OR "BMW i4" OR "BMW i5" OR "BMW i7" OR "BMW i8" OR "MINI品牌" "MINI Countryman" OR "MINI Clubman" OR "MINI Aceman" OR "MINI Paceman" OR "MINI Cooper S" OR "MINI Cooper SE" OR "MINI Electric" OR "MINI 3 Door" OR "MINI 5 Door" OR "MINI Convertible" OR "MINI Hatch" OR "MINI John Cooper Works" OR "MINI JCW" OR "John Cooper Works" OR "218 Gran Coupe")
+
+OR
+
+(("1 Series" OR "2 Series" OR "3 Series" OR "4 Series" OR "5 Series" OR "6 Series" OR "7 Series" OR "8 Series" OR "i Series" OR "X Series" OR "Shorties" OR "HP4 Race" OR "S 1000 RR" OR "R 1200 RS" OR "K 1600 B" OR "K 1600 Grand America" OR "K 1600 GTL" OR "K 1600 GT" OR "R 1200 RT" OR "R 1200 R" OR "S 1000 R" OR "G 310 R" OR "R nineT" OR "R nineT Pure" OR "R nineT Racer" OR "R nineT Scrambler" OR "R nineT Urban GS" OR "R 1200 GS Adventure" OR "R 1200 GS" OR "S 1000 XR" OR "F 850 GS" OR "G 310 GS" OR "C 650 Sport" OR "C 650 GT" OR "C 400 GT" OR "C 400 X" OR "R 1250 RT" OR "F 750 GS" OR "S 1000 RR" OR "R 18 First Edition" OR "CE 02" OR "CE 04" OR "CE02" OR "CE04" OR "iX" OR "iX1" OR "iX2" OR "iX3" OR "i4" OR "i5" OR "i7" OR "i8" OR "XM" OR "Z4" OR "Sports Activity Vehicle" OR "SAV" OR "Sports Activity Coupe" OR "SAC") NEAR/20 "BMW")
+
+OR
+
+(("Sashi Ambi" OR "Sashi Ambihaipahan" OR "Benjamin Nagel" OR "Matthias Schlesiger" OR "Linnet Yew" OR "David Kim" OR "Tan Ju-Leen" OR "Florian Kuenstner") NEAR/20 ("BMW" OR caseSensitive:(MINI) OR "Motorrad"))
+
+OR
+
+(("recall" OR "fire" OR "thermal runaway" OR "airbag" OR "expensive" OR "not worth" OR "overrated" OR "tyre blowup" OR "headlamps" OR "service" OR "aftersales") NEAR/20 ("BMW" OR caseSensitive:(MINI) OR "Motorrad")))))
+
+AND
+(country:my OR sourceID:"rss:3c59b1ca1a3b3ff35d3e824b79f7fa0a85071f0ecaed515daa3835259770f610" OR sourceID:"rss:a1580365ee4c3da6c74b7d0bdcc9d743073f2d8ee9cf64355d070c3269524995")
