@@ -1,0 +1,42 @@
+(
+  "Zurich Malaysia" OR "Zurich Insurance Malaysia" OR
+  "Zurich General Insurance Malaysia" OR "Zurich Life Insurance Malaysia" OR
+  "Zurich General Takaful Malaysia" OR "Zurich Takaful Malaysia" OR
+  "Zurich Takaful" OR ZGIMB OR ZLIMB OR ZGTMB OR ZTMB OR
+  "苏黎世马来西亚" OR "大马苏黎世"
+)
+OR
+(
+  "Zurich" NEAR/10 (
+    "Malaysia" OR "Malaysian" OR "Kuala Lumpur" OR "takaful" OR
+    "Bank Negara" OR BNM OR PIAM OR LIAM OR "Ringgit" OR "MediAsas" OR "Medi Asas"
+  )
+)
+OR
+(
+  "苏黎世" NEAR/10 ("马来西亚" OR "大马" OR "保险" OR "国家银行")
+)
+OR
+(
+  "Care For What Matters" OR "Ready For Every Change" OR
+  "Zurich EduMax" OR "Takaful ProAspire" OR "Z Buddy" OR
+  "Zurich Wallet Protection" OR "Cyber Fraud Protect" OR
+  "Z-Alliance Cyber Protect" OR "Zurich Education Planner" OR
+  "Zurich Cares" OR "Travel Guard Pro" OR "Urban Climate Resilience"
+)
+OR
+(
+  (
+    "Junior Cho" OR "Pauline Teoh" OR "Nur Fatihah Mustafa" OR
+    "Shamsul Azman" OR "Teo Mye Lene" OR "Anthony Seeto" OR
+    "Randhir Singh" OR "Teresa Wong" OR "Evelyn Ng" OR
+    "Ally Robertson" OR "Foo Chuen Hou" OR "Erin Hwang"
+  )
+  AND ("Zurich" OR "takaful" OR "insurance" OR "insurer" OR "insurans" OR "苏黎世")
+)
+NOT
+(
+  "Zurich Airport" OR "Zürich Airport" OR "Zurich Classic" OR
+  "FC Zurich" OR "FC Zürich" OR "Zurich Film Festival" OR "Lake Zurich" OR
+  "Zurich Marathon" OR "Zurich, Switzerland"
+)

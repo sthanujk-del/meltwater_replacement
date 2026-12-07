@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Stories · Echo{% endblock %}
+{% block content %}
+<div class="row" style="align-items:flex-end"><div class="grow"><h1>Stories</h1>
+<p class="sub">Instagram stories from media-list accounts, captured every 6 hours (stories expire after 24 hours, so they cannot be backfilled). Files are kept for 90 days.</p></div>
+<form method="post" action="{{ url_for('main.run_now') }}"><input type="hidden" name="type" value="capture_stories"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn primary">{{ icon('bolt') }}Capture now</button></form></div>
+<p class="small muted">Storage: {% if storage %}<span class="pill">{{ 'Google Drive' if storage == 'drive' else 'Vercel Blob' }}</span>{% else %}<span class="pill warning">Not configured</span> set BLOB_READ_WRITE_TOKEN or Google Drive credentials{% endif %}
+{% if runs %} · last runs: {% for r in runs %}{{ r.status }} ({{ r.items_new or 0 }} new, {{ r.started_at|ago }}){{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+{% for (day, outlet), items in groups.items() %}
+<h3 style="margin-top:20px">{{ outlet }} <span class="muted small">· {{ day }}</span></h3>
+<div class="story-grid">{% for s in items %}
+  <button class="story" data-item="{{ s.id }}" aria-label="Open story from {{ outlet }}">
+    {% if s.storage_url and s.mime and s.mime.startswith('video') %}<video src="{{ s.storage_url }}" muted playsinline preload="metadata"></video>
+    {% elif s.storage_url %}<img src="{{ s.storage_url }}" alt="Story from {{ outlet }}" loading="lazy">
+    {% else %}<span class="muted small">File not stored</span>{% endif %}
+    <span class="story-meta">{% if s.mime and s.mime.startswith('video') %}{{ icon('play') }}{% endif %}{{ s.clients or 'Unassigned' }}{% if s.verdict %} · {{ s.verdict }}{% endif %}</span>
+  </button>{% endfor %}</div>
+{% else %}
+<div class="empty">{{ icon('story') }}<p>No stories captured yet.</p></div>
+{% endfor %}
+{% endblock %}

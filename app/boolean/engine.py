@@ -113,12 +113,17 @@ def text_tokens(s: str) -> list[Tok]:
 class Document:
     """An item prepared for matching. Build once per item, reuse across searches."""
 
-    __slots__ = ("tokens", "is_malaysian", "language", "_index")
+    __slots__ = ("tokens", "is_malaysian", "language", "_index", "platform", "outlet_slug", "on_medialist")
 
-    def __init__(self, text: str, is_malaysian: bool = False, language: str | None = None):
+    def __init__(self, text: str, is_malaysian: bool = False, language: str | None = None, *,
+                 platform: str | None = None, outlet_slug: str | None = None, on_medialist: bool = False):
         self.tokens = text_tokens(text or "")
-        self.is_malaysian = bool(is_malaysian)
+        # country:my = Malaysian outlet, any media-list outlet, or a .my domain (v3 spec 11)
+        self.is_malaysian = bool(is_malaysian) or bool(on_medialist)
         self.language = (language or "").lower()
+        self.platform = (platform or "").lower()
+        self.outlet_slug = (outlet_slug or "").lower()
+        self.on_medialist = bool(on_medialist)
         idx: dict[str, list[int]] = {}
         for i, t in enumerate(self.tokens):
             idx.setdefault(t.low, []).append(i)
@@ -202,6 +207,18 @@ class Field(Node):
             return []
         if self.name == "language":
             return [(-1.0, -1.0)] if doc.language == self.value.lower() else []
+        if self.name == "platform":
+            vals = {v.lower() for v in self.value.split("|")}
+            plat = getattr(doc, "platform", "") or ""
+            return [(-1.0, -1.0)] if plat in vals or (plat == "web" and "news" in vals) else []
+        if self.name == "source":
+            ok = False
+            for v in self.value.lower().split("|"):
+                if v == "medialist":
+                    ok = ok or getattr(doc, "on_medialist", False)
+                else:
+                    ok = ok or (getattr(doc, "outlet_slug", "") == v)
+            return [(-1.0, -1.0)] if ok else []
         return []  # sourceID and other ignored fields are always false
 
     def describe(self):
@@ -289,7 +306,7 @@ class QTok:
     extra: object = None
 
 
-KNOWN_FIELDS = {"country", "sourceid", "casesensitive", "language"}
+KNOWN_FIELDS = {"country", "sourceid", "casesensitive", "language", "source", "platform"}
 NEAR_RE = re.compile(r"(?i)near/(\d+)$")
 WORD_STOP = set(' \t\r\n()"')
 
@@ -527,8 +544,29 @@ class Parser:
             if rp.kind != "RP":
                 raise BooleanSyntaxError("Unbalanced '(' after caseSensitive:", lp.pos)
             return inner
+        if name in ("platform", "source") and t.extra == "(":
+            # platform:(instagram OR tiktok) — a flat OR list of values
+            lp = self.take()
+            vals = []
+            while True:
+                nt = self.take()
+                if nt.kind == "RP":
+                    break
+                if nt.kind == "EOF":
+                    raise BooleanSyntaxError(f"Unbalanced '(' after {name}:", lp.pos)
+                if nt.kind in ("WORD", "PHRASE"):
+                    vals.append(nt.value)
+                elif nt.kind == "OR":
+                    continue
+                else:
+                    raise BooleanSyntaxError(f"Only OR lists are allowed inside {name}:( )", nt.pos)
+            if not vals:
+                raise BooleanSyntaxError(f"{name}:( ) is empty", lp.pos)
+            return self._check_values(Field(name, "|".join(vals), t.pos))
         if t.extra == "(":
             raise BooleanSyntaxError(f"Field '{name}:' does not take a group", t.pos)
+        if name in ("platform", "source"):
+            return self._check_values(Field(name, t.extra, t.pos))
         if name == "sourceid":
             self.warnings.append(
                 Warning_("sourceID is Meltwater-specific and is ignored (always false)", t.pos)
@@ -539,6 +577,16 @@ class Parser:
                 Warning_(f"Only country:my is supported; country:{t.extra} never matches", t.pos)
             )
         return Field(name, t.extra, t.pos)
+
+    PLATFORMS = {"instagram", "tiktok", "facebook", "youtube", "web", "news", "story", "x"}
+
+    def _check_values(self, f):
+        if f.name == "platform":
+            bad = [v for v in f.value.split("|") if v.lower() not in self.PLATFORMS]
+            if bad:
+                self.warnings.append(Warning_(f"Unknown platform {', '.join(bad)} (use instagram, tiktok, facebook, "
+                                              "youtube or web)", f.position))
+        return f
 
     def parse_cs_group(self):
         """Inside caseSensitive:( ... ) every term is case-sensitive."""

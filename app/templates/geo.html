@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, empty %}
+{% block title %}GEO audit · Echo{% endblock %}
+{% block content %}
+<div class="row" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
+  <div class="grow"><h1>GEO audit</h1><p class="sub">How AI answers describe {{ m.account.name if m else slug }} compared with competitors.</p></div>
+  <div class="row" style="gap:8px">{% for s in all_slugs %}<a class="btn small {{ 'primary' if s == slug }}" href="?a={{ s }}">{{ 'BMW Group Malaysia' if s == 'bmw' else 'Zurich Malaysia' }}</a>{% endfor %}
+    <form method="post" action="{{ url_for('main.geo_action', slug=slug, action='run') }}"><button class="btn small">Run prompts</button></form></div>
+</div>
+<div class="banner" role="note" style="margin:12px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:13px">
+  {{ icon('alert') }} Sample only: {{ m.answers|length if m else 0 }} answers ({{ (m.answers|length // (m.engines|length or 1)) if m and m.answers else 0 }} prompts × {{ m.engines|join(' and ') if m and m.engines else 'no engine' }}){% if m and m.run %}, run {{ m.run.created_at|myt }}{% endif %}. AI answers vary between runs, so treat these numbers as directional.
+  {% if not engines_ok %}<span class="pill warning">Not configured</span> GEMINI_API_KEY and ANTHROPIC_API_KEY are both missing.{% endif %}</div>
+{% if not m or not m.answers %}
+  <div class="empty">{{ icon('inbox') }}<p>No GEO answers yet. Run the prompts to see how Gemini and Claude describe the brand.</p>
+  <form method="post" action="{{ url_for('main.geo_action', slug=slug, action='run') }}"><button class="btn primary">Run prompts</button></form></div>
+{% else %}{% set c = m.client %}
+<div class="grid g4">
+  <div class="kpi card"><div class="l">Visibility</div><div class="n tnum">{{ c.visibility|pct }}</div><div class="d flat">rank {{ c.visibility_rank }}/{{ m.n_brands }} · answers mentioning {{ c.brand }}</div></div>
+  <div class="kpi card"><div class="l">Share of voice</div><div class="n tnum">{{ c.sov|pct }}</div><div class="d flat">rank {{ c.sov_rank }}/{{ m.n_brands }}</div></div>
+  <div class="kpi card"><div class="l">Avg position</div><div class="n tnum">{{ '%.1f'|format(c.avg_position) if c.avg_position else '–' }}</div><div class="d flat">rank {{ c.avg_position_rank }}/{{ m.n_brands }} · 1 = first named</div></div>
+  <div class="kpi card"><div class="l">Sentiment</div><div class="n tnum">{{ c.sentiment|round|int if c.sentiment is not none else '–' }}</div><div class="d flat">rank {{ c.sentiment_rank }}/{{ m.n_brands }} · 0–100</div></div>
+  <div class="kpi card"><div class="l">Recommendation rate</div><div class="n tnum">{{ c.rec_rate|pct }}</div><div class="d flat">rank {{ c.rec_rate_rank }}/{{ m.n_brands }}</div></div>
+  <div class="kpi card"><div class="l">Sources</div><div class="n tnum">{{ c.sources }}</div><div class="d flat">rank {{ c.sources_rank }}/{{ m.n_brands }} · citations in answers naming {{ c.brand }}</div></div>
+</div>
+<div class="grid g2" style="margin-top:16px">
+<div class="card"><h2>Competitors</h2>
+<table><tr><th>Brand</th><th class="right">Visibility</th><th class="right">SoV</th><th class="right">Avg pos.</th><th class="right">Sentiment</th><th class="right">Recommended</th></tr>
+{% for b in m.brands %}<tr {% if b.is_client %}class="sel" style="font-weight:600"{% endif %}><td>{{ b.brand }}</td><td class="right tnum">{{ b.visibility|pct }}</td><td class="right tnum">{{ b.sov|pct }}</td>
+<td class="right tnum">{{ '%.1f'|format(b.avg_position) if b.avg_position else '–' }}</td><td class="right tnum">{{ b.sentiment|round|int if b.sentiment is not none else '–' }}</td><td class="right tnum">{{ b.rec_rate|pct }}</td></tr>{% endfor %}
+</table></div>
+<div class="card"><h2>Gemini vs Claude</h2><p class="small muted">Share of each engine's answers that mention the brand.</p>
+<table class="heat"><tr><th>Brand</th>{% for e in m.engines %}<th class="right">{{ e|capitalize }}</th>{% endfor %}</tr>
+{% for b in m.brand_names %}<tr><td {% if loop.first %}style="font-weight:600"{% endif %}>{{ b }}</td>{% for e in m.engines %}{% set v = m.heat[(e, b)] %}
+<td class="right tnum" style="background:color-mix(in srgb,var(--primary) {{ (v*70)|round|int }}%,transparent);{% if v > 0.5 %}color:var(--on-primary){% endif %}">{{ v|pct }}</td>{% endfor %}</tr>{% endfor %}
+</table></div>
+</div>
+<div class="card" style="margin-top:16px"><h2>Prompts and answers</h2>
+<table><tr><th>Prompt</th><th>Engine</th><th>Client</th><th>Brands named</th><th class="right">Citations</th></tr>
+{% for a in m.answers %}<tr><td colspan=5 style="padding:0"><details><summary style="display:grid;grid-template-columns:minmax(0,3fr) 90px 70px minmax(0,2fr) 70px;gap:8px;padding:8px;cursor:pointer">
+<span>{{ a.prompt }} <span class="pill">{{ a.language }}</span></span><span>{{ a.engine|capitalize }}{% if not a.grounded %} <span class="pill warning" title="answered without web grounding">ungrounded</span>{% endif %}</span>
+<span>{% if a.client_hit %}<span class="pill positive">{{ icon('check') }}Yes</span>{% else %}<span class="pill">No</span>{% endif %}</span>
+<span class="small muted">{% for x in a.mentions %}{{ x.position }}. {{ x.brand }}{{ ', ' if not loop.last }}{% endfor %}</span><span class="right tnum">{{ a.citations|length }}</span></summary>
+<div style="padding:8px 12px 16px"><div class="answer small" style="white-space:pre-wrap;max-height:360px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:12px">{{ highlight(a.answer, a.mentions, slug) }}</div>
+{% if a.citations %}<p class="small" style="margin-top:8px"><b>Citations:</b> {% for ci in a.citations %}<a href="{{ ci.url }}" target="_blank" rel="noopener">{{ ci.domain or ci.title }}</a>{% if ci.outlet_name %} <span class="pill">media list</span>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}</div>
+</details></td></tr>{% endfor %}
+</table></div>
+<div class="grid g2" style="margin-top:16px">
+<div class="card"><h2>Top cited sources</h2>
+<table><tr><th>Source</th><th>Media list</th><th class="right">Cited</th><th class="right">Earned (90d)</th><th></th></tr>
+{% for s in m.sources %}<tr><td>{{ s.domain }}</td><td>{{ s.outlet or ('owned' if s.type == 'owned' else '–') }}</td><td class="right tnum">{{ s.count }}</td><td class="right tnum">{{ s.earned_90d }}</td>
+<td>{% if s.pitch %}<span class="pill primary" title="Cited often by AI, little recent earned coverage">Pitch target</span>{% endif %}</td></tr>{% else %}<tr><td colspan=5 class="muted">No citations yet.</td></tr>{% endfor %}
+</table></div>
+<div class="card"><h2>Accuracy flags</h2>
+{% for f in m.flags %}<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="small"><span class="pill negative">{{ icon('alert') }}Check</span> {{ f.claim }}</div><div class="small muted">{{ f.issue }} · {{ f.engine|capitalize }}: “{{ f.prompt|truncate(60) }}”</div></div>
+{% else %}<p class="muted small">No wrong or outdated claims about the client were flagged.</p>{% endfor %}</div>
+</div>
+{% endif %}
+<div class="card" style="margin-top:16px"><div class="card-h"><h2>Website audit{% if m and m.audit %} · {{ m.audit.site }}{% endif %}</h2><span class="grow"></span>
+{% if m and m.audit %}<span class="kpi"><span class="n tnum" style="font-size:20px">{{ m.audit.score }}/100</span></span>{% endif %}
+<form method="post" action="{{ url_for('main.geo_action', slug=slug, action='audit') }}"><button class="btn small">Re-run audit</button></form></div>
+{% if m and m.audit %}<table><tr><th>Check</th><th>Result</th><th>Detail</th><th>Fix</th></tr>
+{% for ch in m.audit.checks %}<tr><td>{{ ch.name }}</td><td><span class="pill {{ {'pass':'positive','warn':'warning','fail':'negative'}[ch.status] }}">{{ icon({'pass':'check','warn':'alert','fail':'x'}[ch.status]) }}{{ ch.status|capitalize }}</span></td><td class="small">{{ ch.detail }}</td><td class="small muted">{{ ch.fix }}</td></tr>{% endfor %}</table>
+<p class="small muted">Checked {{ m.audit.created_at|myt }}.</p>
+{% else %}<p class="muted small">No audit yet.</p>{% endif %}</div>
+{% endblock %}

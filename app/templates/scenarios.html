@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_icons.html" import platform_icon %}
+{% block title %}Test scenarios · Echo{% endblock %}
+{% block content %}
+<h1>Test scenarios</h1>
+<p class="sub">Each scenario runs end to end under TEST_MODE caps and is scored against its ground truth. Scores are saved so improvements are visible.</p>
+{% for c in cards %}{% set sc = c.sc %}
+<div class="card" style="margin-top:16px">
+  <div class="card-h"><h2>Scenario {{ c.key }} · {{ c.s.name }}</h2>
+    {% if sc.partial_truth %}<span class="pill warning">Partial truth</span>{% endif %}
+    <span class="grow"></span>
+    <form method="post" action="{{ url_for('main.scenario_action', key=c.key, action='score') }}"><button class="btn small">Score now</button></form>
+    <form method="post" action="{{ url_for('main.scenario_action', key=c.key, action='run') }}"><button class="btn small primary">Run scenario</button></form>
+  </div>
+  <p class="small muted">Window {{ c.s['from']|dmy }} to {{ c.s['to']|dmy }} MYT · {{ c.s.first }}-first ·
+    {% if c.started %}last started {{ c.started.created_at|ago }}{% else %}not started yet{% endif %}
+    {% if sc.collected %} · articles read {{ sc.collected.done }}, pending {{ sc.collected.pending }}, failed {{ sc.collected.failed }}{% endif %}</p>
+  {% if sc.error %}<div class="empty">{{ sc.error }}</div>{% else %}
+  <div class="grid g4" style="margin-top:12px">
+    <div class="kpi card"><div class="l">Recall</div><div class="n tnum">{{ sc.recall|pct if sc.recall is not none else '–' }}</div>
+      <div class="d flat">{% if c.key == 'B' %}{{ sc.found }} of {{ sc.truth }} ground-truth URLs{% else %}vs tracker counts{% endif %}</div></div>
+    <div class="kpi card"><div class="l">Precision</div><div class="n tnum">{{ sc.precision|pct if sc.precision is not none else '–' }}</div><div class="d flat">AI judge + ground truth</div></div>
+    <div class="kpi card"><div class="l">Items kept</div><div class="n tnum">{{ sc.kept|fmtnum }}</div><div class="d flat">matched in window</div></div>
+    {% if c.key == 'B' %}<div class="kpi card"><div class="l">Owned release excluded</div><div class="n">{{ 'Yes' if sc.owned_excluded else 'No' }}</div>
+      <div class="d flat">{% for o in sc.owned %}{{ 'collected, tagged owned' if o.tagged_owned else ('collected, NOT tagged' if o.collected else 'not collected') }}{% endfor %}</div></div>
+    {% else %}<div class="kpi card"><div class="l">iX4 items</div><div class="n tnum">{{ sc.ix4 }}</div><div class="d flat">tracker: about 17 · articles {{ sc.articles }}</div></div>{% endif %}
+  </div>
+  <h3 style="margin-top:16px">Per platform</h3>
+  <table><tr><th>Platform</th><th class="right">Found</th><th class="right">Expected</th><th style="width:40%">Recall vs target</th>{% if c.key == 'A' %}<th class="right">Views</th><th class="right">Likes</th>{% endif %}</tr>
+  {% for p, v in (sc.platforms or {}).items() %}<tr><td>{{ platform_icon(p) }} {{ p|capitalize }}</td><td class="right tnum">{{ v.found }}</td><td class="right tnum">{{ v.expected }}</td>
+    <td><div class="row" style="gap:8px"><div class="bar target grow" aria-label="recall {{ v.recall|pct }} against target {{ v.target|pct }}"><i style="width:{{ ((v.recall or 0)*100)|round }}%;{% if (v.recall or 0) < v.target %}background:var(--warning){% endif %}"></i><b style="left:{{ (v.target*100)|round }}%"></b></div>
+    <span class="small tnum">{{ v.recall|pct }} / {{ v.target|pct }}</span></div></td>
+    {% if c.key == 'A' %}<td class="right tnum">{{ v.views|fmtnum }}</td><td class="right tnum">{{ v.likes|fmtnum }}</td>{% endif %}</tr>{% endfor %}
+  </table>
+  {% if c.key == 'B' and sc.tags %}<h3 style="margin-top:16px">Tags on found items</h3>
+  <p class="small">Enriched {{ sc.tags.enriched }} · Junior Cho quoted {{ sc.tags.junior_cho|pct }} · expected topics {{ sc.tags.topics|pct }} · positive/neutral {{ sc.tags.sentiment_ok|pct }} · MediAsas as independent commentary {{ sc.tags.independent_mediasas }} · Malay items summarised in English {{ sc.tags.malay_summarised }}</p>{% endif %}
+  {% if c.key == 'A' and sc.should_exclude_kept %}<h3 style="margin-top:16px">Kept but should be excluded</h3>
+  <table>{% for b in sc.should_exclude_kept %}<tr><td><a href="{{ b.url }}" target="_blank" rel="noopener">{{ b.url|truncate(80) }}</a></td><td>{{ b.why }}</td></tr>{% endfor %}</table>{% endif %}
+  <h3 style="margin-top:16px">Missed</h3>
+  <table><tr><th>URL</th><th>Reason</th></tr>
+  {% for m in sc.missed %}<tr><td class="small">{% if m.url.startswith('http') %}<a href="{{ m.url }}" target="_blank" rel="noopener">{{ m.url|truncate(90) }}</a>{% else %}{{ m.url }}{% endif %}</td><td class="small">{{ m.reason }}{% if m.item_id %} · <a href="#" onclick="echoOpenItem({{ m.item_id }});return false">item</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan=2 class="muted">Nothing missed.</td></tr>{% endfor %}</table>
+  {% if sc.apify_runs %}<p class="small muted" style="margin-top:8px">Apify runs: {% for r in sc.apify_runs %}{{ r.platform }} {{ r.status }} ({{ r.items_new or 0 }} new, ${{ '%.2f'|format(r.cost_usd or 0) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if c.hist %}<p class="small muted">Score history: {% for h in c.hist %}<span title="{{ h.created_at }}">{{ h.created_at|myt }} recall {{ h.recall or '–' }}, precision {{ h.precision or '–' }}</span>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

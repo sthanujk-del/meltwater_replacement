@@ -1,26 +1,100 @@
-<!doctype html>
+{% from "_icons.html" import icon %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}VoxEureka Monitor{% endblock %}</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<title>{% block title %}Echo{% endblock %}</title>
+<script>/* set the theme before paint: no flash of the wrong theme */
+(function(){var t=null;try{t=localStorage.getItem('echo-theme')}catch(e){}
+if(t!=='light'&&t!=='dark'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}
+document.documentElement.setAttribute('data-theme',t);
+try{if(localStorage.getItem('echo-sidebar')==='collapsed')document.documentElement.classList.add('sb-collapsed')}catch(e){}})();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=3">
 <script src="{{ url_for('static', filename='vendor/htmx.min.js') }}" defer></script>
 {% block head %}{% endblock %}
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="{{ url_for('main.home') }}">Vox<span>Eureka</span> Monitor</a>
-  <nav>
-    {% for a in nav_accounts %}<a href="{{ url_for('main.dashboard', slug=a.slug) }}" class="{{ 'on' if request.view_args and request.view_args.get('slug') == a.slug }}">{{ a.name }}</a>{% endfor %}
-    <a href="{{ url_for('main.triage') }}" class="{{ 'on' if request.endpoint == 'main.triage' }}">Triage {% if triage_total %}<span class="badge">{{ triage_total }}</span>{% endif %}</a>
-    <a href="{{ url_for('main.admin') }}" class="{{ 'on' if request.endpoint == 'main.admin' }}">Admin</a>
+<div class="shell" id="shell">
+<aside class="sidebar" aria-label="Main navigation">
+  <a class="logo" href="{{ url_for('main.home') }}" style="text-decoration:none"><b>Echo</b><span>by VoxEureka</span></a>
+  <nav class="nav">
+    {% set ep = request.endpoint or '' %}
+    <a href="{{ url_for('main.home') }}" class="{{ 'on' if ep == 'main.home' }}">{{ icon('home') }}<span class="label">Home</span></a>
+    <details {{ 'open' if (request.view_args or {}).get('slug') or ep in ('main.home',) }}>
+      <summary>{{ icon('users') }}<span class="label">Clients</span></summary>
+      <div class="sub-nav">
+      {% for a in nav_accounts %}<a href="{{ url_for('main.dashboard', slug=a.slug) }}" class="{{ 'on' if (request.view_args or {}).get('slug') == a.slug }}"><span class="label">{{ a.name }}</span></a>{% endfor %}
+      </div>
+    </details>
+    <a href="{{ url_for('main.all_searches') }}" class="{{ 'on' if ep in ('main.all_searches','main.searches','main.editor') }}">{{ icon('search') }}<span class="label">Searches</span></a>
+    <a href="{{ url_for('main.media_list') }}" class="{{ 'on' if ep == 'main.media_list' }}">{{ icon('list') }}<span class="label">Media list</span></a>
+    <a href="{{ url_for('main.triage') }}" class="{{ 'on' if ep == 'main.triage' }}">{{ icon('inbox') }}<span class="label">Triage</span>{% if triage_total %}<span class="count">{{ triage_total }}</span>{% endif %}</a>
+    <a href="{{ url_for('main.scenarios') }}" class="{{ 'on' if ep.startswith('main.scenario') }}">{{ icon('flask') }}<span class="label">Test scenarios</span></a>
+    <a href="{{ url_for('main.geo_home') }}" class="{{ 'on' if ep.startswith('main.geo') }}">{{ icon('sparkles') }}<span class="label">GEO</span></a>
+    <a href="{{ url_for('main.stories') }}" class="{{ 'on' if ep == 'main.stories' }}">{{ icon('story') }}<span class="label">Stories</span></a>
+    <a href="{{ url_for('main.admin') }}" class="{{ 'on' if ep in ('main.admin','main.health_page','main.targeted') }}">{{ icon('settings') }}<span class="label">Admin</span></a>
   </nav>
-</div></header>
-{% if has_sample %}<div class="sample-banner">Includes clearly labelled <b>SAMPLE</b> demo items (no live API keys were available at build time). Real collections replace them; clear them from Admin.</div>{% endif %}
-<main class="wrap">
-  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
-  {% block content %}{% endblock %}
-</main>
+  <button class="btn ghost collapse hide-sm" type="button" aria-label="Collapse sidebar" onclick="echoToggleSidebar()">{{ icon('chev-left') }}<span class="label">Collapse</span></button>
+</aside>
+<div class="main">
+  <header class="topbar">
+    <button class="btn icon ghost hamburger" type="button" aria-label="Open navigation" onclick="document.getElementById('shell').classList.toggle('drawer-open')">{{ icon('menu') }}</button>
+    <select aria-label="Client" onchange="if(this.value)location.href=this.value" class="hide-sm">
+      <option value="">All clients</option>
+      {% for a in nav_accounts %}<option value="{{ url_for('main.dashboard', slug=a.slug) }}" {{ 'selected' if (request.view_args or {}).get('slug') == a.slug }}>{{ a.name }}</option>{% endfor %}
+    </select>
+    <div class="seg hide-sm" role="group" aria-label="Date range">
+      {% for r in ['24h','7d','30d','90d'] %}<a href="?{{ qs_with(range=r) }}" class="{{ 'on' if cur_range == r }}">{{ r }}</a>{% endfor %}
+      <a href="#" class="{{ 'on' if cur_range == 'custom' }}" onclick="var a=prompt('From (YYYY-MM-DD)');var b=a&&prompt('To (YYYY-MM-DD)');if(a&&b)location.search='range=custom&from='+a+'&to='+b;return false">Custom</a>
+    </div>
+    <form class="search" action="{{ url_for('main.global_search') }}" role="search"><input type="search" name="q" placeholder="Search coverage…" value="{{ request.args.get('q','') if ep == 'main.global_search' }}" aria-label="Search coverage"></form>
+    <span class="spacer"></span>
+    <button class="btn icon ghost" type="button" aria-label="Toggle theme" onclick="echoToggleTheme()"><span class="theme-sun">{{ icon('sun') }}</span><span class="theme-moon">{{ icon('moon') }}</span></button>
+    <details class="menu"><summary class="btn primary">{{ icon('bolt') }}<span class="hide-sm">Run now</span></summary>
+      <div class="menu-body">
+        {% for t, label in run_types %}<form method="post" action="{{ url_for('main.run_now') }}"><input type="hidden" name="type" value="{{ t }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button>{{ label }}</button></form>{% endfor %}
+        <form method="post" action="{{ url_for('main.run_now') }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button>Run queued jobs (tick)</button></form>
+        <a href="{{ url_for('main.health_page') }}">Queue &amp; health →</a>
+      </div></details>
+  </header>
+  {% if has_sample %}<div class="sample-banner">Includes items labelled <b>SAMPLE</b> from the first build. Remove them from Admin.</div>{% endif %}
+  <main class="content" id="content">
+    {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}" role="status">{{ m }}</div>{% endfor %}{% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</div>
+<div class="drawer-bg" onclick="echoCloseDrawer()"></div>
+<aside class="drawer" id="drawer" aria-label="Item detail" aria-hidden="true">
+  <header><b id="drawer-title" class="small">Item</b><span class="spacer"></span>
+    <span class="meta hide-sm"><kbd>J</kbd> <kbd>K</kbd> move · <kbd>Esc</kbd> close</span>
+    <button class="btn icon ghost" type="button" aria-label="Close" onclick="echoCloseDrawer()">{{ icon('x') }}</button></header>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+<style>[data-theme="light"] .theme-moon,[data-theme="dark"] .theme-sun{display:none}
+html.sb-collapsed .shell{--sidebar:64px}</style>
+<script>
+function echoToggleTheme(){var h=document.documentElement,t=h.getAttribute('data-theme')==='dark'?'light':'dark';h.setAttribute('data-theme',t);
+  try{localStorage.setItem('echo-theme',t)}catch(e){};document.dispatchEvent(new Event('echo-theme'))}
+function echoToggleSidebar(){var s=document.getElementById('shell');s.classList.toggle('collapsed');document.documentElement.classList.remove('sb-collapsed');
+  try{localStorage.setItem('echo-sidebar',s.classList.contains('collapsed')?'collapsed':'open')}catch(e){}}
+if(document.documentElement.classList.contains('sb-collapsed'))document.getElementById('shell').classList.add('collapsed');
+var echoItems=[],echoIdx=-1;
+function echoOpenItem(id){var b=document.getElementById('drawer-body');echoItems=[].slice.call(document.querySelectorAll('[data-item]')).map(function(e){return e.getAttribute('data-item')});
+  echoIdx=echoItems.indexOf(String(id));document.querySelectorAll('[data-item].sel').forEach(function(e){e.classList.remove('sel')});
+  var el=document.querySelector('[data-item="'+id+'"]');if(el)el.classList.add('sel');
+  b.innerHTML='<div class="skeleton" style="height:22px;width:70%"></div><div class="skeleton" style="height:14px;margin-top:12px"></div><div class="skeleton" style="height:14px;margin-top:8px;width:85%"></div><div class="skeleton" style="height:160px;margin-top:16px"></div>';
+  document.body.classList.add('drawer-open');document.getElementById('drawer').setAttribute('aria-hidden','false');
+  fetch('/item/'+id+'?partial=1').then(function(r){return r.text()}).then(function(h){b.innerHTML=h}).catch(function(){b.innerHTML='<div class="empty">Could not load this item. <button class="btn" onclick="echoOpenItem('+id+')">Retry</button></div>'})}
+function echoCloseDrawer(){document.body.classList.remove('drawer-open');document.getElementById('drawer').setAttribute('aria-hidden','true')}
+document.addEventListener('click',function(e){var el=e.target.closest('[data-item]');if(!el||e.target.closest('a[href]:not([href="#"]),button,form,input,select'))return;e.preventDefault();echoOpenItem(el.getAttribute('data-item'))});
+document.addEventListener('keydown',function(e){if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
+  if(e.key==='Escape')echoCloseDrawer();
+  if(document.body.classList.contains('drawer-open')&&echoItems.length&&(e.key==='j'||e.key==='k')){var n=echoIdx+(e.key==='j'?1:-1);if(n>=0&&n<echoItems.length)echoOpenItem(echoItems[n])}});
+function echoToast(msg){var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.style.opacity=0;setTimeout(function(){t.remove()},200)},2600)}
+function echoCss(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -71,3 +71,64 @@ Choices made while building autonomously (per CLAUDE.md). Newest context first w
 - Added `app/ingest/unlocker.py`: the same `BRIGHTDATA_API_KEY` plus a Web Unlocker zone name in `BRIGHTDATA_UNLOCKER_ZONE` (default `website_scrape`, the zone Thanuj created), requested through a Malaysian IP (`country: my`). It's used only after a direct fetch fails.
 - New spend cap `unlocker`: 2,000 pages by default (`CAP_UNLOCKER_REQUESTS`), about USD 3 at USD 1.50 per 1,000. Targeted runs read at most 15 article pages per site through it.
 - Site search accepts a bare domain (the WordPress `?s=…&feed=rss2` feed is assumed) or a search URL template with `{q}`. An HTML results page is parsed for article links on the same domain.
+
+# Echo v3 overnight run (8 Dec, from 04:33 MYT)
+
+- **Spec:** CLAUDE.md replaced with Thanuj's v3 spec ("Echo by VoxEureka"). Media list xlsx saved to `data/media_list.xlsx`.
+- **Deploy:** no Vercel token in the sandbox, so `vercel link` / CLI deploys are impossible. Deploying = pushing to `sthanujk-del/vox_monitoring` main, which the existing `voxmonitoring` project auto-deploys to production. Mirrored to `meltwater_replacement`.
+- **Timetable:** the run started at 04:33 MYT, about 4.5 h later than the spec's schedule assumed. Rule 0.1's "past 06:30, jump to the last task" is shifted to **08:30 MYT**, which leaves the same ~90 min for task 10 before the 10:00 deadline.
+- **Tick:** `/api/jobs/tick` accepts GET and POST, with `Authorization: Bearer CRON_SECRET` or `?secret=`. An authorised call always returns HTTP 200 (errors are in the JSON body) so cron-job.org never auto-disables the job. Recurring work is enqueued by tick itself using a time-bucket dedupe key (`sched:<type>:<bucket>`), so no other scheduler is needed. The old Vercel crons and GitHub Actions scheduler remain as a backstop.
+- **Password gate removed** (spec 8.1). `/login` now redirects to `/`.
+- **Spend guard v3:** caps for Apify (USD 10), Serper (300 queries), Jina (5,000 pages, free key), Anthropic (USD 20), Gemini (counted, not capped; stops on 429). Bright Data and its Web Unlocker are disabled: the guard refuses them unless `BRIGHTDATA_ENABLED=1`.
+- **Health page** at `/admin/health`: ticks, jobs by type and status, recent errors, config. "Run a tick now" runs the queue from the UI (no secret needed, since the UI has no login per 8.1; the spend caps bound misuse).
+- **Media list import:** outlets are matched on domain (+ section hint such as `/cbt`) first, then on the normalised name, so "Paul Tan" in the xlsx merges into the seeded "Paul Tan's Automotive News". Legend fills: yellow `FFFFFF00` = not found, red `FFFF0000`/`FFC00000` = no longer published, theme-2 grey (tint −0.5) = repeated, theme-9 = personal account (→ journalist). Rows with no website and no social links (section labels such as "Podcasts") are skipped. Result: 183 outlets, 130 domains, 651 handles; 62+2 rows skipped. TikTok handles from the xlsx are verified=true (spec 9.1); other xlsx handles verified=false; the six seeded outlets keep verified=true.
+- **Handle confirmation:** spec 3.2 asks for one lightweight profile lookup per handle. Not done for the ~560 unverified xlsx handles tonight (cost and time); the six scenario outlets are verified by Thanuj, and xlsx TikTok handles were checked by the agency. Collectors only iterate verified handles.
+- **Roda Roda** domain guessed as `rodaroda.my` (not confirmed).
+- **Design system:** tokens exactly as spec 8.3, on `[data-theme]`, set by an inline head script before first paint (localStorage `echo-theme`, else `prefers-color-scheme`). Inter from Google Fonts. Icons are inline lucide-style SVGs (monochrome, `currentColor`). Old class names (`.card`, `.btn`, `.pill`…) are kept as aliases so existing pages inherit the new look.
+- **Production is not observable from the build sandbox.** Its network policy blocks voxmonitoring.vercel.app, Serper, Jina, GDELT, Google News and outlet sites, and Thanuj's computer (my browser bridge) went to sleep at ~04:50. So production runs **unattended via cron-job.org ticks**: a `bootstrap` job (once per deployed commit, keyed on `VERCEL_GIT_COMMIT_SHA`) seeds the media list, imports the xlsx, seeds v3 searches and tags items; scheduled jobs then collect, read, filter and score. Pipelines are tested locally with mocks; production numbers are on `/api/status` and `/admin/health` for the morning. (A GitHub Actions "probe" to observe production from CI was considered and not used.)
+- **Google News links** are resolved with the googlenewsdecoder method: old-style ids embed the URL in base64; new-style `AU_yqL…` ids → fetch the article page, read `data-n-a-sg` / `data-n-a-ts`, one `batchexecute` (Fbv4je) call. Unresolved links are dropped, never stored. The old v2 Google News collector and the legacy `/api/cron/*` paths now route to the queue tick.
+- **Paywalls:** hard paywall (Malaysiakini) → never fetched, title + snippet only. Metered (The Edge, The Star, Utusan) → we keep the text the public page serves to a normal browser (no bypass), set `paywall=true`, and fall back to the snippet when the page withholds it.
+- **Fetching:** extraction runs in 6 threads; DB writes and Jina calls are sequential (psycopg connections are not thread-safe and Jina is spend-guarded). `fetch_pending` re-enqueues itself while URLs remain so a tick keeps draining.
+- **Story clusters:** 64-bit SimHash over word 3-shingles; Hamming ≤ 6 within 21 days ⇒ same `story_cluster_id` (the earliest item's id).
+
+### Task 5 (05:00 MYT)
+- Mention windows: brand/spokesperson paragraphs are chosen first, then matched Boolean terms, each with one neighbour either side, total capped at 2,500 chars. The character count sent is stored in ai_verdicts.input_chars.
+- Enrichment runs only on relevant verdicts, inside the same `ai_filter` job (filter first, then up to 20 enrichments per tick), so no extra scheduler is needed.
+- Press-release pickup: the nearest owned item for the same account within ±3 days is passed to the enrichment prompt; Claude returns the similarity and whether the item adds independent commentary.
+- Brief: Sonnet sees only enriched, non-owned items; bullets end with [#id] citations, rendered as links that open the item drawer.
+
+### Task 6 (05:03 MYT)
+- Apify runs are started asynchronously with an ad-hoc webhook to /api/webhooks/apify?secret=CRON_SECRET; `apify_poll` checks runs older than 3 min as a fallback. Each run is capped with `maxItems` and `maxTotalChargeUsd` (1.5× our estimate).
+- Spend: the estimate (price per result × limit × handles) is reserved in spend_log at start, then replaced by the run's real `usageTotalUsd` at ingest. The USD 10 guard therefore holds even with runs in flight.
+- Actor IDs live in `social_sources` (seeded, editable). If a run fails with zero records the next-ranked actor is tried once.
+- In TEST_MODE the recurring collector only covers the six verified core outlets (spec 9 table), 10 posts per handle per 6 h, to protect the Apify cap. The full xlsx list (89 verified TikTok handles) is collected only on demand.
+- Joint posts (e.g. Carlist × Hans Cheong collabs) share one URL, so url_hash keeps one item; the outlet is taken from the owner or any coauthor on the media list.
+- YouTube: uploads playlist paged back to the window start (≤6 pages of 50 per channel), then videos.list for stats; Shorts flagged by duration ≤60 s.
+- Social items from accounts not on the media list are stored with is_discovered=true; the drawer offers "Add to media list".
+- Facebook keyword discovery actor (datafinch) is seeded but inactive: untested, and Facebook is the weakest source.
+
+### Task 7 (05:06 MYT)
+- No coverage tracker for Scenario A was supplied, so A runs as "partial truth": recall per platform = items found from the 6 outlets ÷ tracker count (FB 24, IG 22, YT 15, TikTok 14), capped at 100%. If tests/ground_truth/bmw_france_drive.xlsx is added, every URL in it is used instead.
+- Precision = judged items in the window (not owned) that are in the ground truth or that the AI judged relevant ÷ all judged items. For A, items that contain an exclusion term (Motorrad, battery recycling, Denza, coach driver) count as wrong even if the AI kept them, and are listed.
+- Missed-URL reasons, in order: filtered by Boolean (stored, no match), AI verdict, rejected by AI (fingerprint), extraction failed / still queued (pending_urls), not collected.
+- Ground-truth URLs are never injected into collection; they are only used for scoring.
+- Production runs: I cannot press buttons in production, so the bootstrap job queues each scenario once per version key; scores are saved automatically later.
+
+### Task 8 (05:09 MYT)
+- GEO is job-sized: geo_run queues one geo_ask job per prompt × engine; each answer queues its own geo_analyse job. Gemini jobs are staggered 6 s apart to stay inside the free-tier rate limit.
+- Gemini: gemini-2.5-flash with google_search → on 429 gemini-2.5-flash-lite with google_search → then lite without grounding (grounded=false). Gemini returns redirect citation URIs; the source domain is taken from the chunk title.
+- Claude: claude-haiku-5-5 with the web search tool (max_uses 2, user location MY); tries web_search_20260318 then falls back to web_search_20250305. Search requests are added to spend at USD 0.01 each.
+- "Sources" metric = citations in answers that name the brand. Pitch target = a domain cited at least twice with at most 1 relevant earned item from that outlet in 90 days.
+- Website audit is deterministic and free (httpx + regex + trafilatura). Score = pass 1, warn 0.5, fail 0, averaged.
+
+### Task 9 (05:12 MYT)
+- Storage adapter: Google Drive if OAuth (client id + secret + refresh token + folder id) or service account + Shared Drive are set; otherwise Vercel Blob via its REST API (PUT blob.vercel-storage.com/<path>, x-api-version 7, no random suffix). Files are served through /stories/file/<item id> (redirect for Blob, streamed for Drive) so the app never exposes Drive credentials.
+- The story file is saved before Boolean matching, so the client folder is usually "Unassigned" at save time; the item's client is shown in the UI from its matches.
+- Irrelevant stories: the AI filter deletes the item as usual; `story_purge` then deletes any file whose item no longer exists (and anything older than 90 days). This avoids touching the relevance code.
+- The stories actor chain from spec 6.3 is seeded in social_sources; if the first actor fails with nothing, the next is tried.
+
+### Task 10 (05:22 MYT)
+- Kept the existing highlighted-textarea Boolean editor instead of swapping in CodeMirror: it already highlights operators, strings, fields and comments, shows warnings inline and drives the live count/diff; a rewrite at 05:00 risked the headline demo.
+- Reach proxy on the outlets table = social views + articles × a tier estimate (T1 500k, T2 100k, T3 20k). It is labelled as a proxy.
+- Share of voice = client earned items ÷ (client earned + stored media-list items mentioning a tracked competitor) in the same period.
+- Apify actor inputs re-checked against Apify's published examples: TikTok uses downloadSubtitlesOptions/excludePinnedPosts; Facebook posts carry a top-level thumbnail.

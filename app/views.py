@@ -53,9 +53,23 @@ def account_stats(account_id):
 def feed_query(account_id, args, limit=40, offset=0):
     where = ["(v.verdict='relevant' OR v.verdict IS NULL)"]
     params = [account_id, account_id]
-    if args.get("source_type") in ("news", "social"):
-        where.append("i.source_type=%s")
-        params.append(args["source_type"])
+    if args.get("source_type") == "news":
+        where.append("i.source_type='news'")
+    elif args.get("source_type") == "social":
+        where.append("i.source_type IN ('social','story')")
+    if args.get("tier") in ("1", "2", "3"):
+        where.append("i.outlet_id IN (SELECT id FROM media_outlets WHERE tier=%s)")
+        params.append(int(args["tier"]))
+    if args.get("prominence") in ("headline", "lead", "body", "passing"):
+        where.append("v.enrichment->>'prominence' = %s")
+        params.append(args["prominence"])
+    if args.get("verdict") == "relevant":
+        where.append("v.verdict='relevant'")
+    elif args.get("verdict") == "pending":
+        where.append("v.verdict IS NULL")
+    if args.get("owned") != "1":
+        where.append("i.owned_by IS DISTINCT FROM %s")
+        params.append(account_id)
     if args.get("platform") in PLATFORMS:
         where.append("i.platform=%s")
         params.append(args["platform"])
@@ -66,7 +80,7 @@ def feed_query(account_id, args, limit=40, offset=0):
         where.append("i.language=%s")
         params.append(args["language"])
     if args.get("outlet"):
-        where.append("i.outlet_or_author=%s")
+        where.append("COALESCE(o.name, i.outlet_or_author)=%s")
         params.append(args["outlet"])
     if args.get("day"):
         where.append("(i.published_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date = %s")
@@ -80,8 +94,9 @@ def feed_query(account_id, args, limit=40, offset=0):
     if args.get("status") == "pending":
         where.append("v.verdict IS NULL")
     params += [limit, offset]
-    return q(f"""SELECT i.*, v.verdict, v.sentiment, v.reason, v.topics, {engagement_sql()} AS engagement
-                 FROM items i
+    return q(f"""SELECT i.*, v.verdict, v.sentiment, v.reason, v.topics, v.enrichment, {engagement_sql()} AS engagement,
+                        o.name AS outlet_name, o.tier
+                 FROM items i LEFT JOIN media_outlets o ON o.id=i.outlet_id
                  LEFT JOIN ai_verdicts v ON v.item_id=i.id AND v.account_id=%s
                  WHERE EXISTS (SELECT 1 FROM matches m WHERE m.item_id=i.id AND m.account_id=%s)
                    AND {' AND '.join(where)}
@@ -95,18 +110,66 @@ def check_cron():
     return hmac.compare_digest(auth.encode(), f"Bearer {config.CRON_SECRET}".encode())
 
 
+@bp.app_template_filter("cite")
+def cite(text):
+    """Turn [#123] citations in AI text into links that open the item drawer."""
+    import re as _re
+    from markupsafe import Markup, escape
+    def rep(m):
+        ids = _re.findall(r"\d+", m.group(0))
+        return " ".join(f'<a href="/item/{i}" class="cite" onclick="echoOpenItem({i});return false">#{i}</a>' for i in ids)
+    return Markup(_re.sub(r"\[#\d+(?:\s*,\s*#?\d+)*\]", rep, str(escape(text))))
+
+
 @bp.app_template_filter("fmtnum")
 def fmtnum(n):
     if n is None:
         return "–"
-    n = int(n)
-    if n >= 1_000_000:
-        return f"{n / 1_000_000:.1f}M"
-    if n >= 10_000:
-        return f"{n / 1000:.0f}K"
-    if n >= 1000:
-        return f"{n / 1000:.1f}K"
-    return str(n)
+    n = float(n)
+    if abs(n) >= 1_000_000:
+        return f"{n / 1_000_000:.1f}M".replace(".0M", "M")
+    if abs(n) >= 1000:
+        return f"{n / 1000:.1f}k".replace(".0k", "k")
+    return str(int(n)) if n == int(n) else f"{n:.1f}"
+
+
+MYT = None
+
+
+def _myt(dt):
+    from datetime import timezone as _tz
+    if not dt:
+        return None
+    if isinstance(dt, date) and not isinstance(dt, datetime):
+        return dt
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_tz.utc)
+    return dt.astimezone(_tz(timedelta(hours=8)))
+
+
+@bp.app_template_filter("dmy")
+def dmy(dt):
+    """'8 Dec 2026' in MYT."""
+    d = _myt(dt)
+    return f"{d.day} {d.strftime('%b %Y')}" if d else ""
+
+
+@bp.app_template_filter("myt")
+def myt(dt):
+    """Exact time in MYT, for hover titles."""
+    d = _myt(dt)
+    if not d:
+        return ""
+    if not isinstance(d, datetime):
+        return dmy(d)
+    return f"{d.day} {d.strftime('%b %Y, %H:%M')} MYT"
+
+
+@bp.app_template_filter("pct")
+def pct(v, digits=0):
+    if v is None:
+        return "–"
+    return f"{v * 100:.{digits}f}%"
 
 
 @bp.app_template_filter("ago")
@@ -132,7 +195,40 @@ def inject():
         has_sample = bool(q1("SELECT 1 FROM items WHERE is_sample LIMIT 1"))
     except Exception:
         accounts, triage_total, has_sample = [], 0, False
-    return {"nav_accounts": accounts, "triage_total": triage_total, "has_sample": has_sample}
+    try:
+        from . import queue, handlers  # noqa: F401
+        run_types = [(t, lbl) for t, lbl in RUN_TYPES if t in queue.HANDLERS]
+    except Exception:
+        run_types = []
+
+    def qs_with(**kw):
+        from urllib.parse import urlencode
+        args = {k: v for k, v in request.args.items() if k not in kw and k not in ("from", "to")}
+        args.update(kw)
+        return urlencode(args)
+    return {"nav_accounts": accounts, "triage_total": triage_total, "has_sample": has_sample, "run_types": run_types,
+            "cur_range": request.args.get("range", "7d"), "qs_with": qs_with}
+
+
+RUN_TYPES = [("discover_feeds", "Collect articles (outlet feeds)"), ("discover_google_news", "Collect Google News"),
+             ("fetch_pending", "Read pending articles"), ("social_collect", "Collect social (media list)"), ("youtube_collect", "Collect YouTube (media list)"),
+             ("ai_filter", "Run AI filter + enrichment"), ("rollup", "Recompute dashboards"),
+             ("capture_stories", "Capture Instagram stories")]
+
+
+def range_bounds():
+    """(start, end) datetimes for the top-bar date range (MYT presets; custom from/to)."""
+    from datetime import timezone as _tz
+    r = request.args.get("range", "7d")
+    now = datetime.now(_tz.utc)
+    if r == "custom" and request.args.get("from") and request.args.get("to"):
+        try:
+            a = datetime.fromisoformat(request.args["from"]).replace(tzinfo=_tz(timedelta(hours=8)))
+            b = datetime.fromisoformat(request.args["to"]).replace(tzinfo=_tz(timedelta(hours=8))) + timedelta(days=1)
+            return a, b
+        except ValueError:
+            pass
+    return now - {"24h": timedelta(days=1), "30d": timedelta(days=30), "90d": timedelta(days=90)}.get(r, timedelta(days=7)), now
 
 
 # ---------------------------------------------------------------- pages
@@ -157,14 +253,20 @@ def home():
 
 @bp.route("/a/<slug>")
 def dashboard(slug):
+    from . import overview as ov
     a = account_or_404(slug)
     stats = account_stats(a["id"])
     brief = ai.latest_brief(a["id"])
     items = feed_query(a["id"], request.args)
+    rng = request.args.get("range", "7d")
+    ovd = {"kpis": ov.kpis(a, rng), "stories": ov.top_stories(a, rng), "social": ov.top_social(a, rng),
+           "outlets": ov.top_outlets(a, rng), "geo": ov.geo_snapshot(a), "initials": ov.initials}
+    outlets_f = q("""SELECT DISTINCT COALESCE(o.name, i.outlet_or_author) AS n FROM matches m JOIN items i ON i.id=m.item_id
+                     LEFT JOIN media_outlets o ON o.id=i.outlet_id WHERE m.account_id=%s ORDER BY 1 LIMIT 200""", (a["id"],))
     langs = [r["language"] for r in q("""SELECT DISTINCT i.language FROM items i JOIN matches m ON m.item_id=i.id
                                           WHERE m.account_id=%s AND i.language IS NOT NULL ORDER BY 1""", (a["id"],))]
     return render_template("dashboard.html", a=a, stats=stats, brief=brief, items=items, args=request.args,
-                           langs=langs, platforms=PLATFORMS)
+                           langs=langs, platforms=PLATFORMS, ov=ovd, outlet_names=[r["n"] for r in outlets_f if r["n"]])
 
 
 @bp.route("/a/<slug>/feed")
@@ -201,7 +303,9 @@ def charts(slug):
                       WHERE i.source_type='social' AND i.published_at >= now() - interval '30 days'
                         AND EXISTS (SELECT 1 FROM matches m WHERE m.item_id=i.id AND m.account_id=%s)
                       ORDER BY engagement DESC LIMIT 6""", (a["id"], a["id"]))
+    from . import overview as ov
     return jsonify({
+        "coverage": ov.coverage(a, request.args.get("range", "30d")),
         "volume": {"labels": labels, "news": series["news"], "social": series["social"]},
         "sentiment": {s: sent.get(s, 0) for s in SENTIMENTS},
         "outlets": [{"outlet": r["outlet"], "n": r["n"]} for r in outlets],
@@ -404,11 +508,17 @@ def triage_decide(item_id, account_id, decision):
 
 @bp.route("/item/<int:item_id>")
 def item(item_id):
-    it = q1("SELECT * FROM items WHERE id=%s", (item_id,))
+    it = q1("""SELECT i.*, o.name AS outlet_name, o.tier AS outlet_tier FROM items i
+               LEFT JOIN media_outlets o ON o.id=i.outlet_id WHERE i.id=%s""", (item_id,))
     if not it:
         abort(404)
     verdicts = q("""SELECT v.*, a.name AS account_name, a.slug FROM ai_verdicts v JOIN accounts a ON a.id=v.account_id
                     WHERE v.item_id=%s""", (item_id,))
+    if request.args.get("partial"):
+        matched = q("""SELECT s.id, s.name, s.version, a.name AS account_name FROM matches m
+                       JOIN searches s ON s.id=m.search_id JOIN accounts a ON a.id=m.account_id WHERE m.item_id=%s""",
+                    (item_id,))
+        return render_template("_item_detail.html", it=it, verdicts=verdicts, matched=matched, partial=True)
     matched = q("""SELECT s.id, s.name, s.version, a.name AS account_name FROM matches m
                    JOIN searches s ON s.id=m.search_id JOIN accounts a ON a.id=m.account_id WHERE m.item_id=%s""",
                 (item_id,))
@@ -539,18 +649,221 @@ def clear_samples():
 
 @bp.route("/api/cron/<job>", methods=["GET", "POST"])
 def cron(job):
+    """Legacy daily Vercel cron paths: v3 routes them all to the job queue tick (the old Google News path stored
+    news.google.com redirect links, which v3 forbids)."""
     if not check_cron():
         return jsonify({"error": "unauthorised"}), 401
-    if job == "news":
-        return jsonify(jobs.job_news(days=int(request.args.get("days", 1))))
-    if job == "social":
-        return jsonify(jobs.job_social())
-    if job == "filter":
-        return jsonify(jobs.job_filter())
-    if job == "all":
-        return jsonify(jobs.job_all())
-    if job == "init":
-        from .seed import seed
-        init_schema()
-        return jsonify(seed(with_samples=request.args.get("samples") == "1"))
-    abort(404)
+    from . import queue
+    return jsonify(queue.tick(budget_s=50, source=f"vercel-cron:{job}"))
+
+
+# ---------------------------------------------------------------- v3: health, queue, run now
+
+
+@bp.route("/admin/health")
+def health_page():
+    from . import queue
+    queue.migrate()
+    from . import handlers  # noqa: F401
+    return render_template("health.html", stats=queue.stats(), spend=spend.summary(), cfg=config.status(),
+                           handlers=sorted(queue.HANDLERS), schedule=queue.SCHEDULE)
+
+
+@bp.route("/admin/runnow", methods=["POST"])
+def run_now():
+    """'Run now' buttons: enqueue a job type (optional) and run one tick right away."""
+    from . import queue
+    queue.migrate()
+    from . import handlers  # noqa: F401
+    jt = request.form.get("type")
+    if jt:
+        if jt not in queue.HANDLERS:
+            abort(404)
+        payload = json.loads(request.form.get("payload") or "{}")
+        queue.enqueue(jt, payload, dedupe_key=f"manual:{jt}:{int(datetime.now().timestamp())}", priority=1)
+    res = queue.tick(budget_s=45, source="manual", schedule=True)
+    flash(f"Ran {res['jobs_run']} job(s) in {res['seconds']} s; {res['queued']} still queued.", "ok")
+    return redirect(request.form.get("next") or url_for("main.health_page"))
+
+
+# ---------------------------------------------------------------- v3: media list
+
+
+@bp.route("/media")
+def media_list():
+    from . import medialist as ml  # noqa: F401
+    f = request.args
+    where, params = ["TRUE"], []
+    if f.get("q"):
+        where.append("(o.name ILIKE %s OR o.website ILIKE %s)")
+        params += [f"%{f['q']}%"] * 2
+    for col in ("type", "beat", "language"):
+        if f.get(col):
+            where.append(f"o.{col} = %s")
+            params.append(f[col])
+    if f.get("tier"):
+        where.append("o.tier = %s")
+        params.append(int(f["tier"]))
+    if f.get("verified") == "1":
+        where.append("EXISTS (SELECT 1 FROM outlet_handles h WHERE h.outlet_id=o.id AND h.verified)")
+    rows = q(f"""SELECT o.*,
+                   (SELECT json_agg(json_build_object('p', h.platform, 'h', h.handle, 'u', h.url, 'v', h.verified))
+                      FROM outlet_handles h WHERE h.outlet_id=o.id) AS handles,
+                   (SELECT count(*) FROM items i WHERE i.outlet_id=o.id) AS items
+                 FROM media_outlets o WHERE {' AND '.join(where)} ORDER BY o.tier, o.name LIMIT 500""", params)
+    for r in rows:
+        r["hmap"] = {}
+        for h in r["handles"] or []:
+            r["hmap"].setdefault(h["p"], h)
+    facets = {c: [r[c] for r in q(f"SELECT DISTINCT {c} FROM media_outlets WHERE {c} IS NOT NULL ORDER BY 1")]
+              for c in ("type", "beat", "language")}
+    totals = q1("""SELECT (SELECT count(*) FROM media_outlets) AS outlets, (SELECT count(*) FROM outlet_domains) AS domains,
+                          (SELECT count(*) FROM outlet_handles) AS handles,
+                          (SELECT count(*) FROM outlet_handles WHERE verified) AS verified""")
+    return render_template("media.html", rows=rows, f=f, facets=facets, totals=totals,
+                           platforms=("instagram", "facebook", "tiktok", "youtube", "x"))
+
+
+@bp.route("/media/<int:oid>", methods=["POST"])
+def media_edit(oid):
+    """Inline edit of one field (HTMX)."""
+    field = request.form.get("field")
+    value = (request.form.get("value") or "").strip()
+    if field in ("name", "type", "language", "beat", "website", "paywall", "notes"):
+        x(f"UPDATE media_outlets SET {field}=%s, updated_at=now() WHERE id=%s", (value or None, oid))
+    elif field == "tier":
+        x("UPDATE media_outlets SET tier=%s WHERE id=%s", (int(value or 2), oid))
+    elif field == "active":
+        x("UPDATE media_outlets SET active = NOT active WHERE id=%s", (oid,))
+    elif field in ("instagram", "facebook", "tiktok", "youtube", "x"):
+        from . import medialist as ml
+        h = ml.handle_from_url(field, value)
+        x("DELETE FROM outlet_handles WHERE outlet_id=%s AND platform=%s AND NOT verified", (oid, field))
+        x(f"UPDATE media_outlets SET {field}=%s WHERE id=%s", (h, oid))
+        if h:
+            ml.set_handle(oid, field, h, verified=request.form.get("verified") == "1")
+        ml.lookup_cache_clear()
+    else:
+        abort(400)
+    return jsonify({"ok": True})
+
+
+@bp.route("/media/export.csv")
+def media_export():
+    from . import medialist as ml
+    from flask import Response
+    return Response(ml.export_csv(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=echo-media-list.csv"})
+
+
+@bp.route("/media/import", methods=["POST"])
+def media_import():
+    from . import medialist as ml
+    from .importer import import_xlsx
+    what = request.form.get("what")
+    if what == "seed":
+        res = ml.seed()
+        flash(f"Seeded media list: {res}", "ok")
+    elif what == "xlsx":
+        from pathlib import Path
+        res = import_xlsx(str(Path(__file__).resolve().parents[1] / "data" / "media_list.xlsx"))
+        flash(f"Imported data/media_list.xlsx: {res}", "ok")
+    elif what == "tag":
+        flash(f"Tagged {ml.tag_items()} items with their outlet / owner.", "ok")
+    elif request.files.get("file"):
+        n = ml.import_csv(request.files["file"].read().decode("utf-8-sig"))
+        flash(f"Imported {n} rows from CSV.", "ok")
+    return redirect(url_for("main.media_list"))
+
+
+# ---------------------------------------------------------------- v3: page stubs filled by later tasks
+
+
+@bp.route("/searches")
+def all_searches():
+    rows = q("""SELECT s.*, a.name AS account_name, a.slug,
+                       (SELECT count(*) FROM matches m WHERE m.search_id=s.id) AS n_matches
+                FROM searches s JOIN accounts a ON a.id=s.account_id ORDER BY a.id, s.is_active DESC, s.category, s.name""")
+    return render_template("all_searches.html", rows=rows)
+
+
+@bp.route("/search")
+def global_search():
+    term = (request.args.get("q") or "").strip()
+    rows = []
+    if term:
+        rows = q("""SELECT i.*, o.name AS outlet_name FROM items i LEFT JOIN media_outlets o ON o.id=i.outlet_id
+                    WHERE i.title ILIKE %s OR i.body ILIKE %s OR i.outlet_or_author ILIKE %s
+                    ORDER BY i.published_at DESC NULLS LAST LIMIT 60""", [f"%{term}%"] * 3)
+    return render_template("search_results.html", rows=rows, term=term)
+
+
+@bp.route("/admin/scenarios/<key>/<action>", methods=["POST"])
+def scenario_action(key, action):
+    from . import scenarios as sc
+    if key not in sc.SCENARIOS:
+        abort(404)
+    if action == "run":
+        r = sc.start(key)
+        flash(f"Scenario {key} queued: {r['queued']} jobs. Scores refresh at 10, 25, 45, 90 and 180 minutes.", "ok")
+    else:
+        r = sc.score(key, save=True)
+        flash(f"Scenario {key} scored: recall {r.get('recall')}, precision {r.get('precision')}.", "ok")
+    return redirect(url_for("main.scenarios"))
+
+
+@bp.route("/admin/scenarios")
+@bp.route("/scenarios")
+def scenarios():
+    try:
+        from . import scenarios as sc
+        return sc.page()
+    except ImportError:
+        return render_template("placeholder.html", title="Test scenarios", text="Scenarios are not built yet.")
+
+
+@bp.route("/geo/<slug>/<action>", methods=["POST"])
+def geo_action(slug, action):
+    from . import geo
+    if slug not in geo.BRANDS:
+        abort(404)
+    if action == "run":
+        r = geo.start_run(slug, "manual")
+        flash(f"GEO run queued: {r.get('jobs', 0)} answers across {', '.join(r.get('engines', [])) or 'no engine'}."
+              if "run_id" in r else f"GEO not started: {r.get('skipped')}", "ok" if "run_id" in r else "error")
+    else:
+        r = geo.audit_site(slug)
+        flash(f"Website audit for {r['site']}: score {r['score']}/100.", "ok")
+    return redirect(url_for("main.geo_home", a=slug))
+
+
+@bp.route("/geo")
+def geo_home():
+    try:
+        from . import geo
+        return geo.page()
+    except ImportError:
+        return render_template("placeholder.html", title="GEO audit", text="The GEO module is not built yet.")
+
+
+@bp.route("/stories/file/<int:item_id>")
+def story_file(item_id):
+    from . import stories as st
+    return st.serve(item_id)
+
+
+@bp.route("/stories")
+def stories():
+    try:
+        from . import stories as st
+        return st.page()
+    except ImportError:
+        return render_template("placeholder.html", title="Stories", text="Story capture is not built yet.")
+
+
+@bp.route("/item/<int:iid>/add-to-media", methods=["POST"])
+def add_item_to_media(iid):
+    from .apify import add_to_media_list
+    oid = add_to_media_list(iid)
+    flash("Added to the media list (unverified)." if oid else "Only social accounts can be added.", "ok" if oid else "error")
+    return redirect(request.referrer or url_for("main.media_list"))

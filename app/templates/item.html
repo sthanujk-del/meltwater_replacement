@@ -1,35 +1,3 @@
 {% extends "base.html" %}
-{% block content %}
-<div class="row small muted"><span class="pill platform">{{ 'news' if it.platform=='web' else it.platform }}</span>{{ it.outlet_or_author }} · {{ it.published_at.strftime('%d %b %Y, %H:%M') if it.published_at else '' }} UTC · {{ it.language }}
-{% if it.is_malaysian_source %}<span class="pill">Malaysian source</span>{% endif %}{% if it.is_sample %}<span class="pill sample">SAMPLE</span>{% endif %}</div>
-<h1 style="margin-top:8px">{{ it.title }}</h1>
-<p><a href="{{ it.url }}" target="_blank" rel="noopener">Open original ↗</a></p>
-<div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
-  <div class="card">
-    {% if it.media_url %}<img src="{{ it.media_url }}" alt="" style="max-width:100%;border-radius:8px;margin-bottom:12px">{% endif %}
-    <div style="white-space:pre-wrap">{{ it.body or '(no text: paywalled or title-only)' }}</div>
-    {% if it.metrics.top_comments %}<h3 style="margin-top:18px">Top comments</h3>
-      <table>{% for c in it.metrics.top_comments %}<tr><td class="small"><b>{{ c.author }}</b> {{ c.text }}</td></tr>{% endfor %}</table>{% endif %}
-  </div>
-  <div>
-    {% if it.source_type == 'social' %}
-    <div class="card"><h3>Public metrics</h3><table>
-      {% for k in ['views','likes','comments','shares','saves'] %}{% if it.metrics.get(k) is not none %}<tr><td style="text-transform:capitalize">{{ k }}</td><td class="right"><b>{{ '{:,}'.format(it.metrics.get(k)) }}</b></td></tr>{% endif %}{% endfor %}
-    </table><div class="small muted" style="margin-top:6px">Only fields the platform makes public. Fetched {{ it.fetched_at|ago }}.</div></div>
-    {% endif %}
-    <div class="card" style="margin-top:12px"><h3>AI verdict</h3>
-    {% for v in verdicts %}
-      <div style="margin-bottom:10px"><b>{{ v.account_name }}</b><div class="row" style="margin:4px 0"><span class="pill {{ v.verdict }}">{{ v.verdict }}</span><span class="pill {{ v.sentiment }}">{{ v.sentiment }}</span>{% for t in v.topics %}<span class="pill">{{ t }}</span>{% endfor %}</div>
-      <div class="small">{{ v.reason }}</div><div class="small muted">{{ v.model }} · {{ v.created_at|ago }}</div>
-      {% if v.verdict == 'uncertain' %}<div class="row" style="margin-top:6px">
-        <form method="post" action="{{ url_for('main.triage_decide', item_id=it.id, account_id=v.account_id, decision='relevant') }}"><button class="btn small">Mark relevant</button></form>
-        <form method="post" action="{{ url_for('main.triage_decide', item_id=it.id, account_id=v.account_id, decision='irrelevant') }}"><button class="btn small">Mark irrelevant</button></form></div>{% endif %}
-      </div>
-    {% else %}<div class="small muted">No verdict yet: awaiting the AI filter.</div>{% endfor %}
-    </div>
-    <div class="card" style="margin-top:12px"><h3>Matched searches</h3>
-    {% for m in matched %}<div class="small"><a href="{{ url_for('main.editor', search_id=m.id) }}">{{ m.account_name }} · {{ m.name }}</a> (v{{ m.version }})</div>{% else %}<div class="small muted">None.</div>{% endfor %}
-    </div>
-  </div>
-</div>
-{% endblock %}
+{% block title %}{{ (it.title or 'Item')[:60] }} · Echo{% endblock %}
+{% block content %}<div style="max-width:860px">{% include "_item_detail.html" %}</div>{% endblock %}

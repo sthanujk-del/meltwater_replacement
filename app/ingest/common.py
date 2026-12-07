@@ -22,7 +22,7 @@ MALAYSIAN_DOMAINS = {
     "beritaharian.my", "piston.my", "carz.com.my", "lowyat.net", "soyacincau.com", "piam.org.my", "liam.org.my", "bnm.gov.my", "mtamalaysia.com.my",
 }
 
-TRACKING_PARAMS = re.compile(r"^(utm_|fbclid|gclid|ocid|cmpid|ref$|source$|igshid|si$)")
+TRACKING_PARAMS = re.compile(r"^(utm_|fbclid|gclid|ocid|cmpid|ref$|source$|igshid|si$|_ga|mc_|ito$|cid$|share$)")
 
 
 def normalise_url(url: str) -> str:
@@ -31,10 +31,12 @@ def normalise_url(url: str) -> str:
     except ValueError:
         return url.strip()
     host = (p.hostname or "").lower()
-    if host.startswith("www.") or host.startswith("m."):
+    if host.startswith("www.") or host.startswith("m.") or host.startswith("amp."):
         host = host.split(".", 1)[1]
-    query = urlencode(sorted((k, v) for k, v in parse_qsl(p.query) if not TRACKING_PARAMS.match(k.lower())))
+    query = urlencode(sorted((k, v) for k, v in parse_qsl(p.query)
+                             if not TRACKING_PARAMS.match(k.lower()) and k.lower() not in ("amp", "outputtype", "output")))
     path = re.sub(r"/+$", "", p.path) or "/"
+    path = re.sub(r"(/amp|\.amp)$", "", path) or "/"  # resolve AMP versions to the canonical article
     return urlunparse(("https", host, path, "", query, ""))
 
 

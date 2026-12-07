@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Health · Echo{% endblock %}
+{% block content %}
+<h1>Health</h1>
+<p class="sub">Job queue, scheduler ticks, spend and configuration.</p>
+<div class="card"><h2>Recent ticks</h2>
+<table><tr><th>When</th><th>Source</th><th class="right">Jobs</th><th class="right">Seconds</th></tr>
+{% for t in stats.ticks %}<tr><td title="{{ t.started_at }}">{{ t.started_at|ago }}</td><td>{{ t.source }}</td><td class="right">{{ t.jobs_run }}</td><td class="right">{{ t.seconds }}</td></tr>{% else %}<tr><td colspan=4 class="muted">No ticks yet.</td></tr>{% endfor %}
+</table>
+<form method="post" action="{{ url_for('main.run_now') }}" style="margin-top:12px"><button class="btn primary">Run a tick now</button></form>
+</div>
+<div class="grid g2" style="margin-top:16px">
+<div class="card"><h2>Jobs by type and status</h2><table>
+{% for r in stats.by_status %}<tr><td class="mono small">{{ r.type }}</td><td>{{ r.status }}</td><td class="right">{{ r.n }}</td></tr>{% else %}<tr><td class="muted">Queue is empty.</td></tr>{% endfor %}
+</table>
+<p class="small muted">Recurring: {% for k, v in schedule.items() %}<span class="mono">{{ k }}</span> every {{ v[0] }} min{{ ', ' if not loop.last }}{% else %}none{% endfor %}</p></div>
+<div class="card"><h2>Configuration</h2><table>{% for k, v in cfg.items() %}<tr><td class="mono small">{{ k }}</td><td>{{ '✓ set' if v else 'Not configured' }}</td></tr>{% endfor %}</table></div>
+</div>
+<div class="card" style="margin-top:16px"><h2>Recent jobs</h2><table>
+<tr><th>#</th><th>Type</th><th>Status</th><th class="right">Attempts</th><th>Last error</th><th>Updated</th></tr>
+{% for j in stats.recent %}<tr><td>{{ j.id }}</td><td class="mono small">{{ j.type }}</td><td>{{ j.status }}</td><td class="right">{{ j.attempts }}</td><td class="small muted">{{ (j.last_error or '')[:160] }}</td><td>{{ j.updated_at|ago }}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

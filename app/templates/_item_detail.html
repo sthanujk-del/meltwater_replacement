@@ -1,0 +1,46 @@
+{% from "_icons.html" import icon, platform_icon, sentiment %}
+<div class="meta row">{{ platform_icon(it.platform) }}<span>{{ it.outlet_name or it.outlet_or_author }}</span>
+  {% if it.outlet_tier %}<span class="pill">Tier {{ it.outlet_tier }}</span>{% endif %}
+  <span title="{{ it.published_at|myt }}">{{ it.published_at|dmy }}</span>{% if it.language %}<span>· {{ it.language }}</span>{% endif %}
+  {% if it.owned_by %}<span class="pill owned">Owned</span>{% endif %}{% if it.paywall %}<span class="pill warning">Partial text (paywall)</span>{% endif %}
+  {% if it.extraction_method %}<span class="pill">{{ it.extraction_method|replace('_',' ') }}</span>{% endif %}
+  {% if it.is_sample %}<span class="pill sample">SAMPLE</span>{% endif %}{% if it.is_discovered %}<span class="pill primary">Discovered</span>{% endif %}</div>
+<h2 style="margin:8px 0;font-size:18px">{{ it.title or (it.body or '')[:140] }}</h2>
+<p class="row"><a class="btn small" href="{{ it.url }}" target="_blank" rel="noopener">{{ icon('external') }}Open original</a>
+  {% if partial %}<a class="btn small ghost" href="{{ url_for('main.item', item_id=it.id) }}">Full page</a>{% endif %}
+  {% if it.storage_url %}<a class="btn small" href="{{ it.storage_url }}" target="_blank" rel="noopener">{{ icon('image') }}Stored file</a>{% endif %}
+  {% if it.is_discovered and it.platform in ('instagram','tiktok','facebook','youtube') %}<form method="post" action="{{ url_for('main.add_item_to_media', iid=it.id) }}" style="display:inline"><button class="btn small">Add to media list</button></form>{% endif %}</p>
+{% for v in verdicts %}
+<div class="card" style="margin-bottom:12px">
+  <div class="card-h"><h3>{{ v.account_name }}</h3><span class="spacer"></span><span class="pill {{ v.verdict }}">{{ v.verdict|capitalize }}</span>{{ sentiment(v.sentiment) }}</div>
+  <div class="small">{{ v.reason }}</div>
+  {% set e = v.enrichment %}
+  {% if e %}
+  <div style="margin-top:10px" class="small"><b>Summary.</b> {{ e.summary_en }}</div>
+  <table style="margin-top:8px">
+    {% if e.sentiment_reason %}<tr><td class="muted">Sentiment</td><td>{{ e.sentiment_reason }}</td></tr>{% endif %}
+    <tr><td class="muted">Prominence</td><td>{{ e.prominence }} · {{ e.brand_mentions }} mention{{ 's' if e.brand_mentions != 1 }}</td></tr>
+    <tr><td class="muted">Article type</td><td>{{ e.article_type }}</td></tr>
+    {% if e.spokespeople %}<tr><td class="muted">Spokespeople</td><td>{% for s in e.spokespeople %}<div><b>{{ s.name }}</b>{% if s.role %}, {{ s.role }}{% endif %}{% if s.quote %}: “{{ s.quote }}”{% endif %}</div>{% endfor %}</td></tr>{% endif %}
+    {% if e.topics %}<tr><td class="muted">Topics</td><td>{% for t in e.topics %}<span class="pill">{{ t }}</span> {% endfor %}</td></tr>{% endif %}
+    {% if e.competitors %}<tr><td class="muted">Competitors</td><td>{{ e.competitors|join(', ') }}</td></tr>{% endif %}
+    {% if e.key_messages %}<tr><td class="muted">Key messages</td><td>{{ e.key_messages|join('; ') }}</td></tr>{% endif %}
+    {% if e.press_release %}<tr><td class="muted">Press release</td><td>{% if e.press_release.matched %}Similarity {{ e.press_release.similarity }} · {{ 'adds independent commentary' if e.press_release.independent_commentary else 'press-release rewrite' }}{% else %}No owned release within ±3 days{% endif %}</td></tr>{% endif %}
+  </table>
+  {% elif v.topics %}<div class="row" style="margin-top:6px">{% for t in v.topics %}<span class="pill">{{ t }}</span>{% endfor %}</div>{% endif %}
+  <div class="meta" style="margin-top:8px">{{ v.model }} · <span title="{{ v.created_at|myt }}">{{ v.created_at|ago }}</span>{% if v.input_chars %} · read {{ v.input_chars }} chars (mention windows){% endif %}</div>
+  {% if v.verdict == 'uncertain' %}<div class="row" style="margin-top:8px">
+    <form method="post" action="{{ url_for('main.triage_decide', item_id=it.id, account_id=v.account_id, decision='relevant') }}"><button class="btn small">Relevant</button></form>
+    <form method="post" action="{{ url_for('main.triage_decide', item_id=it.id, account_id=v.account_id, decision='irrelevant') }}"><button class="btn small">Irrelevant</button></form></div>{% endif %}
+</div>
+{% else %}<div class="banner" style="margin-bottom:12px">No AI verdict yet: waiting for the AI filter.</div>{% endfor %}
+{% if it.source_type in ('social','story') and it.metrics %}
+<div class="card" style="margin-bottom:12px"><h3>Public metrics</h3><div class="grid g4">
+{% for k in ['views','likes','comments','shares','saves'] %}{% if it.metrics.get(k) is not none %}<div class="kpi"><div class="l">{{ k|capitalize }}</div><div class="n" style="font-size:20px">{{ it.metrics.get(k)|fmtnum }}</div></div>{% endif %}{% endfor %}
+</div><div class="meta" style="margin-top:6px">Only fields the platform makes public. Fetched <span title="{{ it.fetched_at|myt }}">{{ it.fetched_at|ago }}</span>.</div></div>
+{% endif %}
+<div class="card" style="margin-bottom:12px"><h3>Matched searches</h3>
+{% for m in matched %}<div class="small"><a href="{{ url_for('main.editor', search_id=m.id) }}">{{ m.account_name }} · {{ m.name }}</a> <span class="muted">v{{ m.version }}</span></div>{% else %}<div class="small muted">None.</div>{% endfor %}</div>
+{% if it.media_url and it.source_type != 'news' %}<img src="{{ it.media_url }}" alt="" style="max-width:100%;border-radius:10px;margin-bottom:12px" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+<div class="card"><h3>{{ 'Article text' if it.source_type == 'news' else 'Caption' }}{% if it.word_count %} <span class="meta">· {{ it.word_count|fmtnum }} words</span>{% endif %}</h3>
+<div class="article">{{ it.body or '(No text: paywalled or title-only.)' }}</div></div>

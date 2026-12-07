@@ -141,9 +141,12 @@ def web_search(domains, queries, windows, deduper, log, article_budget=15):
                 entries = _feed_entries(gn)
                 health(name, True, len(entries))
                 log.append(f"{name} '{qtext}': {len(entries)} results")
-                for e in entries:
-                    if e.get("link"):
-                        candidates.setdefault(e["link"], (e, "Google News"))
+                from .articles import decode_google_news
+                for e in entries[:25]:
+                    real = decode_google_news(e.get("link") or "")
+                    if real:  # never store news.google.com redirect links
+                        e["link"] = real
+                        candidates.setdefault(real, (e, "Google News"))
             except Exception as e:
                 health(name, False, error=str(e))
                 log.append(f"{name} '{qtext}': failed ({str(e)[:80]})")

@@ -32,6 +32,10 @@ def caps():
         "anthropic": {"unit": "USD", "cap": config.CAP_ANTHROPIC_USD, "period": "total"},
         "brightdata": {"unit": "records", "cap": config.CAP_BRIGHTDATA_RECORDS, "period": "total"},
         "youtube": {"unit": "quota units", "cap": config.CAP_YOUTUBE_UNITS_PER_DAY, "period": "today (PT)"},
+        "apify": {"unit": "USD", "cap": config.CAP_APIFY_USD, "period": "total"},
+        "serper": {"unit": "queries", "cap": config.CAP_SERPER_QUERIES, "period": "total"},
+        "jina": {"unit": "pages", "cap": config.CAP_JINA_REQUESTS, "period": "total"},
+        "gemini": {"unit": "calls", "cap": 10**9, "period": "free tier; stops on 429"},
         "unlocker": {"unit": "web pages", "cap": config.CAP_UNLOCKER_REQUESTS, "period": "total"},
     }
 
@@ -39,7 +43,7 @@ def caps():
 def remaining(provider):
     units, cost = used(provider)
     cap = caps()[provider]["cap"]
-    spent = cost if provider == "anthropic" else units
+    spent = cost if provider in USD_PROVIDERS else units
     return max(0.0, cap - spent)
 
 
@@ -47,14 +51,23 @@ def summary():
     out = []
     for p, c in caps().items():
         units, cost = used(p)
-        spent = cost if p == "anthropic" else units
+        spent = cost if p in USD_PROVIDERS else units
         out.append({"provider": p, **c, "spent": round(spent, 4), "remaining": round(max(0, c["cap"] - spent), 4),
-                    "pct": min(100, round(100 * spent / c["cap"], 1)) if c["cap"] else 100})
+                    "pct": min(100, round(100 * spent / c["cap"], 1)) if c["cap"] else 100,
+                    "disabled": p in DISABLED and config.BRIGHTDATA_DISABLED,
+                    "uncapped": c["cap"] >= 10**9})
     return out
 
 
+USD_PROVIDERS = ("anthropic", "apify")
+DISABLED = {"brightdata": "Bright Data is disabled in v3 (set BRIGHTDATA_ENABLED=1 to re-enable)",
+            "unlocker": "Bright Data is disabled in v3 (set BRIGHTDATA_ENABLED=1 to re-enable)"}
+
+
 def guard(provider, needed):
-    """Raise SpendCapExceeded unless `needed` more units (USD for anthropic) fit under the cap."""
+    """Raise SpendCapExceeded unless `needed` more units (USD for anthropic/apify) fit under the cap."""
+    if provider in DISABLED and config.BRIGHTDATA_DISABLED:
+        raise SpendCapExceeded(DISABLED[provider])
     left = remaining(provider)
     if needed > left:
         raise SpendCapExceeded(f"{provider} cap reached: need {needed}, {left:.4f} left")

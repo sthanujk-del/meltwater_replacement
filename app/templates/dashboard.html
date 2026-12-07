@@ -1,92 +1,131 @@
 {% extends "base.html" %}
-{% block title %}{{ a.name }} · VoxEureka Monitor{% endblock %}
+{% from "_icons.html" import icon, platform_icon, sentiment, spark %}
+{% block title %}{{ a.name }} · Echo{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script>{% endblock %}
 {% block content %}
-<div class="row"><div><h1>{{ a.name }}</h1><p class="sub">Coverage that passed the Boolean search and the AI relevance filter.</p></div>
-<span class="spacer"></span>
-<a class="btn" href="{{ url_for('main.searches', slug=a.slug) }}">Boolean searches</a>
-<a class="btn" href="{{ url_for('main.triage', account=a.slug) }}">Triage ({{ stats.triage }})</a></div>
+<div class="row page-h"><div class="grow"><h1>{{ a.name }}</h1><p class="sub">Earned coverage that passed the Boolean search and the AI relevance filter · {{ cur_range }}</p></div>
+<a class="btn" href="{{ url_for('main.searches', slug=a.slug) }}">{{ icon('search') }}Searches</a>
+<a class="btn" href="{{ url_for('main.triage', account=a.slug) }}">{{ icon('inbox') }}Triage{% if stats.triage %} <span class="count">{{ stats.triage }}</span>{% endif %}</a></div>
 
-<div class="card brief">
-  <div class="row"><h2 style="margin:0">AI brief · last 7 days</h2>
-  {% if brief and brief.is_sample %}<span class="pill sample">SAMPLE</span>{% endif %}
-  <span class="spacer"></span>
-  {% if brief %}<span class="small muted">{{ brief.model }} · {{ brief.created_at|ago }}</span>{% endif %}
-  <form method="post" action="{{ url_for('main.regenerate_brief', slug=a.slug) }}"><button class="btn small">Regenerate</button></form></div>
-  <div style="margin-top:10px">
-  {% if brief %}<ul>{% for line in brief.body.splitlines() if line.strip() %}<li>{{ line.lstrip('-•* ').strip() }}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">No brief yet. Press Regenerate (uses Claude Sonnet; needs ANTHROPIC_API_KEY).</p>{% endif %}
-  </div>
-</div>
+<section class="card brief" aria-labelledby="brief-h">
+  <div class="card-h"><h2 id="brief-h">{{ icon('sparkles') }} AI brief · last 7 days</h2>
+  {% if brief and brief.is_sample %}<span class="pill sample">SAMPLE</span>{% endif %}<span class="grow"></span>
+  {% if brief %}<span class="small muted" title="{{ brief.created_at|myt }}">{{ brief.model }} · generated {{ brief.created_at|ago }}</span>{% endif %}
+  <form method="post" action="{{ url_for('main.regenerate_brief', slug=a.slug) }}"><button class="btn small">{{ icon('refresh') }}Regenerate</button></form></div>
+  {% if brief %}<ul class="brief-list">{% for line in brief.body.splitlines() if line.strip() %}<li>{{ line.lstrip('-•* ').strip()|cite }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">No brief yet. Regenerate uses Claude Sonnet on enriched items only, and every bullet links to its items.</p>{% endif %}
+</section>
 
 <div class="grid g4" style="margin-top:16px">
-  <div class="card kpi"><div class="n">{{ stats.relevant }}</div><div class="l">relevant, 7 days</div></div>
-  <div class="card kpi"><div class="n" style="color:var(--pos)">{{ stats.positive }}</div><div class="l">positive</div></div>
-  <div class="card kpi"><div class="n" style="color:var(--neg)">{{ stats.negative }}</div><div class="l">negative</div></div>
-  <div class="card kpi"><div class="n">{{ stats.pending }}</div><div class="l">awaiting AI filter</div></div>
+{% for k in ov.kpis %}
+  <div class="card kpi"><div class="l" title="{{ k.hint }}">{{ k.label }}</div>
+    <div class="n tnum">{% if k.value is none %}–{% elif k.fmt == 'pct' %}{{ k.value|pct }}{% elif k.fmt == 'signed' %}{{ '%+d'|format(k.value) }}{% else %}{{ k.value|fmtnum }}{% endif %}</div>
+    <div class="d {{ 'flat' if not k.delta or k.delta.dir == 'flat' else ('good' if k.delta.good else 'bad') }}">
+      {% if k.delta %}{{ icon('up' if k.delta.dir == 'up' else ('down' if k.delta.dir == 'down' else 'meh')) }}{{ k.delta.text }} <span class="muted">vs previous {{ cur_range }}</span>{% else %}<span class="muted">{{ k.hint }}</span>{% endif %}</div>
+    {% if k.spark %}<div class="spark-wrap" aria-label="30-day trend">{{ spark(k.spark) }}</div>{% endif %}
+  </div>
+{% endfor %}
 </div>
 
-<div class="grid g3" style="margin-top:16px">
-  <div class="card" style="grid-column:span 2"><h3>Volume, last 30 days <span class="small muted">· click a bar to filter the feed</span></h3><div class="chart-box"><canvas id="volume"></canvas></div></div>
-  <div class="card"><h3>Sentiment towards {{ a.name }}</h3><div class="chart-box"><canvas id="sentiment"></canvas></div></div>
-</div>
+<section class="card" style="margin-top:16px" aria-labelledby="cov-h">
+  <div class="card-h"><h2 id="cov-h">Coverage over time</h2><span class="small muted">by channel · click a bar to filter the feed</span><span class="grow"></span>
+    <label class="small row" style="gap:6px"><input type="checkbox" id="sent-toggle"> Net sentiment line</label></div>
+  <div class="chart-box tall"><canvas id="coverage" role="img" aria-label="Stacked bar chart of coverage per day by channel"></canvas></div>
+  <p class="sr-only" id="cov-summary"></p>
+</section>
+
 <div class="grid g2" style="margin-top:16px">
-  <div class="card"><h3>Top outlets and authors</h3><div class="chart-box"><canvas id="outlets"></canvas></div></div>
-  <div class="card"><h3>Top social posts by engagement</h3><div id="top-social" class="small muted">Loading…</div></div>
+  <section class="card"><div class="card-h"><h2>Top stories</h2><span class="small muted">syndicated pickups grouped</span></div>
+    {% for s in ov.stories %}<div class="story-row" data-item="{{ s.id }}" tabindex="0">
+      <div class="avatars">{% for o in s.outlets[:3] %}<span class="avatar" title="{{ o }}">{{ ov.initials(o) }}</span>{% endfor %}</div>
+      <div class="grow"><div class="t">{{ s.title }}</div><div class="meta small muted">{{ s.outlets[0] }}{% if s.pickups > 1 %} + {{ s.pickups - 1 }} more{% endif %} · {{ s.last_at|ago }}</div></div>
+      <div class="right"><div class="tnum" style="font-weight:600">{{ s.pickups }}</div><div class="small muted">pickup{{ 's' if s.pickups != 1 }}</div></div>
+      {{ sentiment(s.sentiment) }}</div>
+    {% else %}<div class="empty small">{{ icon('inbox') }}<p>No relevant articles in this period.</p></div>{% endfor %}
+  </section>
+  <section class="card"><div class="card-h"><h2>Top social posts</h2><span class="small muted">by engagement</span></div>
+    <div class="thumb-grid">{% for p in ov.social %}
+      <button class="thumb" data-item="{{ p.id }}" aria-label="{{ p.platform }} post by {{ p.outlet_or_author }}">
+        {% if p.media_url %}<img src="{{ p.media_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
+        <span class="thumb-meta">{{ platform_icon(p.platform) }} <span class="grow ellipsis">{{ p.outlet_or_author }}</span></span>
+        <span class="thumb-stats tnum">{% if p.views %}{{ icon('play') }}{{ p.views|fmtnum }} · {% endif %}{{ p.engagement|fmtnum }} eng.</span>
+      </button>{% else %}<div class="empty small" style="grid-column:1/-1">{{ icon('inbox') }}<p>No relevant social posts in this period.</p></div>{% endfor %}</div>
+  </section>
 </div>
 
-<div class="card" style="margin-top:16px" id="feed-card">
-  <div class="row"><h2 style="margin:0">Feed</h2><span class="spacer"></span><a class="small" href="{{ url_for('main.dashboard', slug=a.slug) }}#feed-card">Clear filters</a></div>
-  <form class="filters" id="filters" hx-get="{{ url_for('main.feed', slug=a.slug) }}" hx-target="#feed" hx-trigger="change" style="margin-top:10px">
-    <select name="source_type"><option value="">All sources</option><option value="news" {{ 'selected' if args.source_type=='news' }}>News</option><option value="social" {{ 'selected' if args.source_type=='social' }}>Social</option></select>
-    <select name="platform"><option value="">All platforms</option>{% for p in platforms %}<option value="{{ p }}" {{ 'selected' if args.platform==p }}>{{ 'news sites' if p=='web' else p }}</option>{% endfor %}</select>
-    <select name="sentiment"><option value="">Any sentiment</option>{% for s in ['positive','neutral','negative'] %}<option {{ 'selected' if args.sentiment==s }}>{{ s }}</option>{% endfor %}</select>
-    <select name="language"><option value="">Any language</option>{% for l in langs %}<option {{ 'selected' if args.language==l }}>{{ l }}</option>{% endfor %}</select>
-    <input type="date" name="date_from" value="{{ args.date_from or '' }}" title="From"> <input type="date" name="date_to" value="{{ args.date_to or '' }}" title="To">
-    <input type="hidden" name="day" value="{{ args.day or '' }}"><input type="hidden" name="outlet" value="{{ args.outlet or '' }}">
+<div class="grid g2" style="margin-top:16px">
+<section class="card"><div class="card-h"><h2>Top outlets</h2></div>
+  <table><thead><tr><th>Outlet</th><th>Tier</th><th class="right">Items</th><th class="right" title="Social views plus a per-article estimate by tier">Reach proxy</th><th style="width:28%">Sentiment</th></tr></thead><tbody>
+  {% for o in ov.outlets %}{% set t = (o.pos + o.neu + o.neg) or 1 %}<tr class="clickable" onclick="echoFilter('outlet', {{ o.outlet|tojson }}, {{ o.outlet|tojson }})">
+    <td><span class="avatar sm">{{ ov.initials(o.outlet) }}</span> {{ o.outlet }}</td><td>{{ o.tier or '–' }}</td><td class="right tnum">{{ o.n_items }}</td><td class="right tnum">{{ o.reach|fmtnum }}</td>
+    <td><div class="minibar" aria-label="{{ o.pos }} positive, {{ o.neu }} neutral, {{ o.neg }} negative"><i class="pos" style="width:{{ 100*o.pos/t }}%"></i><i class="neu" style="width:{{ 100*o.neu/t }}%"></i><i class="neg" style="width:{{ 100*o.neg/t }}%"></i></div></td></tr>
+  {% else %}<tr><td colspan=5 class="muted">No outlets yet.</td></tr>{% endfor %}</tbody></table>
+</section>
+<section class="card"><div class="card-h"><h2>GEO snapshot</h2><span class="grow"></span><a class="small" href="{{ url_for('main.geo_home', a=a.slug) }}">Open GEO →</a></div>
+  {% if ov.geo %}<div class="row" style="gap:24px;align-items:flex-end"><div><div class="small muted">AI visibility</div><div class="kpi"><span class="n tnum">{{ ov.geo.visibility|pct }}</span></div></div>
+    <div><div class="small muted">Rank</div><div class="kpi"><span class="n tnum">{{ ov.geo.rank }}/{{ ov.geo.of }}</span></div></div><div class="small muted">{{ ov.geo.answers }} AI answers sampled</div></div>
+    <table style="margin-top:12px">{% for b in ov.geo.top %}<tr {% if b.is_client %}style="font-weight:600"{% endif %}><td style="width:35%">{{ b.brand }}</td><td><div class="bar"><i style="width:{{ (b.visibility*100)|round }}%;{% if not b.is_client %}background:var(--neutral){% endif %}"></i></div></td><td class="right tnum" style="width:60px">{{ b.visibility|pct }}</td></tr>{% endfor %}</table>
+  {% else %}<div class="empty small">{{ icon('sparkles') }}<p>No GEO run yet.</p><a class="btn primary" href="{{ url_for('main.geo_home', a=a.slug) }}">Open GEO</a></div>{% endif %}
+</section>
+</div>
+
+<section class="card" style="margin-top:16px" id="feed-card">
+  <div class="card-h"><h2>Feed</h2>
+    <div class="tabs" role="tablist">{% for v, l in [('', 'All'), ('news', 'Articles'), ('social', 'Social')] %}<button type="button" role="tab" aria-selected="{{ 'true' if (args.source_type or '') == v else 'false' }}" class="{{ 'on' if (args.source_type or '') == v }}" onclick="echoTab(this, {{ v|tojson }})">{{ l }}</button>{% endfor %}</div>
+    <span class="grow"></span><a class="small" href="{{ url_for('main.dashboard', slug=a.slug) }}#feed-card">Clear filters</a></div>
+  <form class="filters chips" id="filters" hx-get="{{ url_for('main.feed', slug=a.slug) }}" hx-target="#feed" hx-trigger="change">
+    <input type="hidden" name="source_type" value="{{ args.source_type or '' }}">
+    <select name="platform" aria-label="Platform"><option value="">Platform</option>{% for p in platforms %}<option value="{{ p }}" {{ 'selected' if args.platform==p }}>{{ 'Articles' if p=='web' else p|capitalize }}</option>{% endfor %}</select>
+    <select name="outlet" aria-label="Outlet"><option value="">Outlet</option>{% for o in outlet_names %}<option {{ 'selected' if args.outlet==o }}>{{ o }}</option>{% endfor %}</select>
+    <select name="tier" aria-label="Tier"><option value="">Tier</option>{% for t in ['1','2','3'] %}<option value="{{ t }}" {{ 'selected' if args.tier==t }}>Tier {{ t }}</option>{% endfor %}</select>
+    <select name="sentiment" aria-label="Sentiment"><option value="">Sentiment</option>{% for s in ['positive','neutral','negative'] %}<option value="{{ s }}" {{ 'selected' if args.sentiment==s }}>{{ s|capitalize }}</option>{% endfor %}</select>
+    <select name="prominence" aria-label="Prominence"><option value="">Prominence</option>{% for s in ['headline','lead','body','passing'] %}<option value="{{ s }}" {{ 'selected' if args.prominence==s }}>{{ s|capitalize }}</option>{% endfor %}</select>
+    <select name="language" aria-label="Language"><option value="">Language</option>{% for l in langs %}<option {{ 'selected' if args.language==l }}>{{ l }}</option>{% endfor %}</select>
+    <select name="verdict" aria-label="Verdict"><option value="">Verdict</option><option value="relevant" {{ 'selected' if args.verdict=='relevant' }}>Relevant</option><option value="pending" {{ 'selected' if args.verdict=='pending' }}>Awaiting AI</option></select>
+    <input type="hidden" name="day" value="{{ args.day or '' }}">
     <span id="chip" class="small"></span>
   </form>
   <div id="feed">{% include "_feed.html" %}</div>
-</div>
+</section>
 {% endblock %}
 {% block scripts %}
 <script>
 const SLUG = {{ a.slug|tojson }};
-function setFilter(name, value, label){
+function echoFilter(name, value, label){
   const f = document.getElementById('filters');
-  if (name === 'day' || name === 'outlet') { f.elements[name].value = value; }
-  else { f.elements[name].value = value; }
-  document.getElementById('chip').innerHTML = label ? `Filtered by <b>${label}</b>` : '';
+  if(f.elements[name]) f.elements[name].value = value;
+  document.getElementById('chip').innerHTML = label ? `<span class="pill primary">${String(label).replace(/</g,'&lt;')}</span>` : '';
   htmx.trigger(f, 'change');
   document.getElementById('feed-card').scrollIntoView({behavior:'smooth'});
 }
-document.addEventListener('DOMContentLoaded', async () => {
-  const d = await (await fetch(`/a/${SLUG}/charts.json`)).json();
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  const vol = new Chart(document.getElementById('volume'), {type:'bar',
-    data:{labels:d.volume.labels.map(l=>l.slice(5)), datasets:[
-      {label:'News', data:d.volume.news, backgroundColor:accent, stack:'s'},
-      {label:'Social', data:d.volume.social, backgroundColor:'#9dbdf0', stack:'s'}]},
-    options:{maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}, scales:{x:{grid:{display:false}}, y:{beginAtZero:true, ticks:{precision:0}}},
-      onClick:(e, els)=>{ if(!els.length) return; const i = els[0].index; const ds = els[0].datasetIndex;
-        const f = document.getElementById('filters'); f.elements['source_type'].value = ds===0?'news':'social';
-        setFilter('day', d.volume.labels[i], `${d.volume.labels[i]} · ${ds===0?'news':'social'}`); }}});
-  const sl = ['positive','neutral','negative'];
-  new Chart(document.getElementById('sentiment'), {type:'doughnut',
-    data:{labels:sl, datasets:[{data:sl.map(s=>d.sentiment[s]), backgroundColor:['#1f9d55','#8a94a6','#d64545']}]},
-    options:{maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}, cutout:'62%',
-      onClick:(e, els)=>{ if(els.length) setFilter('sentiment', sl[els[0].index], sl[els[0].index]); }}});
-  new Chart(document.getElementById('outlets'), {type:'bar',
-    data:{labels:d.outlets.map(o=>o.outlet), datasets:[{label:'Items', data:d.outlets.map(o=>o.n), backgroundColor:accent}]},
-    options:{indexAxis:'y', maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true, ticks:{precision:0}}, y:{grid:{display:false}}},
-      onClick:(e, els)=>{ if(els.length) setFilter('outlet', d.outlets[els[0].index].outlet, d.outlets[els[0].index].outlet); }}});
-  const ts = document.getElementById('top-social');
-  if(!d.top_social.length){ ts.textContent = 'No relevant social posts yet.'; return; }
-  const fmt = n => n==null ? '–' : n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(1)+'K' : n;
-  ts.innerHTML = '<table>' + d.top_social.map(p => `<tr><td><span class="pill platform">${p.platform}</span></td>
-    <td><a href="${p.url}">${(p.title||'').replace(/</g,'&lt;').slice(0,80)}</a><div class="muted">${p.outlet_or_author||''}</div></td>
-    <td class="right" style="white-space:nowrap">❤ ${fmt(p.metrics.likes)}<br>💬 ${fmt(p.metrics.comments)}${p.metrics.views!=null?'<br>▶ '+fmt(p.metrics.views):''}</td></tr>`).join('') + '</table>';
-});
+function echoTab(btn, v){
+  btn.parentNode.querySelectorAll('button').forEach(b=>{b.classList.remove('on');b.setAttribute('aria-selected','false')});
+  btn.classList.add('on');btn.setAttribute('aria-selected','true');
+  const f=document.getElementById('filters');f.elements['source_type'].value=v;htmx.trigger(f,'change');
+}
+let covChart;
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function palette(){return document.documentElement.getAttribute('data-theme')==='dark'
+  ? ['#7C93FF','#2DD4BF','#FBBF24','#A78BFA','#F472B6','#94A3B8'] : ['#3550E6','#0EA5A4','#F59E0B','#8B5CF6','#EC4899','#64748B']}
+async function drawCoverage(){
+  const d = await (await fetch(`/a/${SLUG}/charts.json?range={{ cur_range if cur_range in ('30d','90d') else '30d' }}`)).json();
+  const c = d.coverage, pal = palette(), muted = css('--text-muted'), grid = css('--border');
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = muted;
+  const sets = c.series.map((s,i)=>({type:'bar',label:s.label,key:s.key,data:s.data,backgroundColor:pal[i],stack:'s',borderRadius:2,maxBarThickness:22}));
+  if(document.getElementById('sent-toggle').checked) sets.push({type:'line',label:'Net sentiment',data:c.net,yAxisID:'y2',borderColor:css('--text'),backgroundColor:'transparent',spanGaps:true,pointRadius:0,borderWidth:1.5,tension:.3});
+  if(covChart) covChart.destroy();
+  covChart = new Chart(document.getElementById('coverage'), {data:{labels:c.labels.map(l=>new Date(l+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})),datasets:sets},
+    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10}}},
+      scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0},grid:{color:grid}},
+              y2:{display:document.getElementById('sent-toggle').checked,position:'right',min:-100,max:100,grid:{display:false}}},
+      onClick:(e,els)=>{const el=els.find(x=>sets[x.datasetIndex].key); if(!el) return; const s=sets[el.datasetIndex];
+        const f=document.getElementById('filters'); f.elements['platform'].value=s.key; f.elements['day'].value=c.labels[el.index];
+        echoFilter('day', c.labels[el.index], `${c.labels[el.index]} · ${s.label}`);}}});
+  const tot = c.series.reduce((a,s)=>a+s.data.reduce((x,y)=>x+y,0),0);
+  document.getElementById('cov-summary').textContent = `${tot} relevant items over ${c.labels.length} days: ` + c.series.map(s=>`${s.label} ${s.data.reduce((x,y)=>x+y,0)}`).join(', ');
+}
+document.addEventListener('DOMContentLoaded', drawCoverage);
+document.addEventListener('echo-theme', drawCoverage);
+document.addEventListener('change', e=>{ if(e.target.id==='sent-toggle') drawCoverage(); });
 </script>
 {% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "_icons.html" import icon, empty %}
+{% block title %}Media list · Echo{% endblock %}
+{% block content %}
+<div class="row"><div><h1>Media list</h1><p class="sub" style="margin-bottom:16px">{{ totals.outlets }} outlets · {{ totals.domains }} domains · {{ totals.handles }} social handles ({{ totals.verified }} verified). Everything Echo monitors starts here.</p></div>
+<span class="spacer"></span>
+<a class="btn" href="{{ url_for('main.media_export') }}">{{ icon('download') }}Export CSV</a>
+<form method="post" action="{{ url_for('main.media_import') }}" enctype="multipart/form-data" class="row">
+  <label class="btn">{{ icon('upload') }}Import CSV<input type="file" name="file" accept=".csv" hidden onchange="this.form.submit()"></label></form>
+<details class="menu"><summary class="btn">More</summary><div class="menu-body">
+  <form method="post" action="{{ url_for('main.media_import') }}"><input type="hidden" name="what" value="seed"><button>Re-seed core outlets</button></form>
+  <form method="post" action="{{ url_for('main.media_import') }}"><input type="hidden" name="what" value="xlsx"><button>Re-import master xlsx</button></form>
+  <form method="post" action="{{ url_for('main.media_import') }}"><input type="hidden" name="what" value="tag"><button>Tag stored items by outlet</button></form>
+</div></details></div>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Search outlets or domains" aria-label="Search outlets">
+  {% for col in ['type','beat','language'] %}<select name="{{ col }}" onchange="this.form.submit()" aria-label="{{ col }}"><option value="">All {{ col }}s</option>{% for v in facets[col] %}<option {{ 'selected' if f.get(col) == v }}>{{ v }}</option>{% endfor %}</select>{% endfor %}
+  <select name="tier" onchange="this.form.submit()" aria-label="Tier"><option value="">All tiers</option>{% for t in [1,2,3] %}<option value="{{ t }}" {{ 'selected' if f.get('tier') == t|string }}>Tier {{ t }}</option>{% endfor %}</select>
+  <label class="chip {{ 'on' if f.get('verified') == '1' }}"><input type="checkbox" name="verified" value="1" {{ 'checked' if f.get('verified') == '1' }} onchange="this.form.submit()" hidden>{{ icon('check') }}Verified handles only</label>
+</form>
+{% if rows %}
+<div class="table-wrap" style="max-height:70vh">
+<table id="mtable"><thead><tr><th>Outlet</th><th>Type</th><th>Tier</th><th>Lang</th><th>Website</th>
+{% for p in platforms %}<th>{{ p|capitalize if p != 'x' else 'X' }}</th>{% endfor %}<th class="right">Items</th></tr></thead>
+<tbody>{% for r in rows %}<tr data-id="{{ r.id }}" class="{{ '' if r.active else 'muted' }}">
+<td contenteditable data-field="name"><b>{{ r.name }}</b></td>
+<td><select data-field="type" aria-label="Type">{% for t in ['newspaper','digital_news','motoring','business','insurance_trade','tech_lifestyle','broadcaster','journalist','creator'] %}<option {{ 'selected' if r.type == t }}>{{ t }}</option>{% endfor %}</select></td>
+<td><select data-field="tier" aria-label="Tier">{% for t in [1,2,3] %}<option {{ 'selected' if r.tier == t }}>{{ t }}</option>{% endfor %}</select></td>
+<td contenteditable data-field="language">{{ r.language or '' }}</td>
+<td contenteditable data-field="website" class="small">{{ r.website or '' }}</td>
+{% for p in platforms %}{% set h = r.hmap.get(p) %}<td class="small" style="white-space:nowrap">{% if h %}<a href="{{ h.u }}" target="_blank" rel="noopener">{{ h.h }}</a> {% if h.v %}<span class="tick" title="Verified">{{ icon('check', 'ic') }}</span>{% endif %}{% else %}<span class="muted" contenteditable data-field="{{ p }}" title="Add handle or URL"></span>{% endif %}</td>{% endfor %}
+<td class="right">{{ r['items']|fmtnum }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="card">{{ empty('No outlets match. Seed the media list to start.') }}
+<form method="post" action="{{ url_for('main.media_import') }}" style="text-align:center"><input type="hidden" name="what" value="seed"><button class="btn primary">Seed media list</button></form></div>{% endif %}
+<style>.ic{width:14px;height:14px;vertical-align:-2px}#mtable select{padding:2px 6px;font-size:12px}#mtable td[contenteditable]:empty::before{content:"+";color:var(--text-muted)}</style>
+{% endblock %}
+{% block scripts %}<script>
+function save(el,value){var id=el.closest('tr').dataset.id,f=el.dataset.field;var b=new FormData();b.append('field',f);b.append('value',value);
+ fetch('/media/'+id,{method:'POST',body:b}).then(function(r){echoToast(r.ok?'Saved':'Could not save')})}
+document.querySelectorAll('#mtable [contenteditable]').forEach(function(el){var orig=el.innerText;
+ el.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();el.blur()}});
+ el.addEventListener('blur',function(){if(el.innerText.trim()!==orig.trim()){orig=el.innerText;save(el,el.innerText.trim())}})});
+document.querySelectorAll('#mtable select').forEach(function(el){el.addEventListener('change',function(){save(el,el.value)})});
+</script>{% endblock %}

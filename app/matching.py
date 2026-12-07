@@ -10,23 +10,27 @@ _DOC_CACHE: dict[int, tuple] = {}
 
 
 def _load_docs(item_ids=None):
+    sel = """SELECT i.id, i.title, i.body, i.is_malaysian_source, i.language, i.fetched_at, i.platform,
+                    i.outlet_id, o.slug AS outlet_slug
+             FROM items i LEFT JOIN media_outlets o ON o.id=i.outlet_id"""
     if item_ids is None:
-        rows = q("SELECT id, title, body, is_malaysian_source, language, fetched_at FROM items")
+        rows = q(sel)
     else:
         if not item_ids:
             return {}
-        rows = q("SELECT id, title, body, is_malaysian_source, language, fetched_at FROM items WHERE id = ANY(%s)",
-                 (list(item_ids),))
+        rows = q(sel + " WHERE i.id = ANY(%s)", (list(item_ids),))
     docs = {}
     live = set()
     for r in rows:
         live.add(r["id"])
+        key = (r["fetched_at"], r["outlet_id"])
         cached = _DOC_CACHE.get(r["id"])
-        if cached and cached[0] == r["fetched_at"]:
+        if cached and cached[0] == key:
             docs[r["id"]] = cached[1]
             continue
-        d = Document(f"{r['title'] or ''}\n{r['body'] or ''}", r["is_malaysian_source"], r["language"])
-        _DOC_CACHE[r["id"]] = (r["fetched_at"], d)
+        d = Document(f"{r['title'] or ''}\n{r['body'] or ''}", r["is_malaysian_source"], r["language"],
+                     platform=r["platform"], outlet_slug=r["outlet_slug"], on_medialist=r["outlet_id"] is not None)
+        _DOC_CACHE[r["id"]] = (key, d)
         docs[r["id"]] = d
     if item_ids is None:
         for k in list(_DOC_CACHE):

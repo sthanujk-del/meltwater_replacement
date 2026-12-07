@@ -54,10 +54,12 @@ def test_irrelevant_deletes_item_and_fingerprints(db):
 
 def test_spend_guard_refuses_over_cap(db):
     from app import spend
-    spend.record("brightdata", 4990, 0, "test")
-    spend.guard("brightdata", 10)
+    spend.record("serper", 290, 0, "test")
+    spend.guard("serper", 10)
     with pytest.raises(spend.SpendCapExceeded):
-        spend.guard("brightdata", 11)
+        spend.guard("serper", 11)
+    with pytest.raises(spend.SpendCapExceeded):  # Bright Data is disabled in v3
+        spend.guard("brightdata", 1)
 
 
 def test_search_save_diff(db):

@@ -35,6 +35,7 @@ def refresh_daily_counts():
                 COALESCE(v.sentiment,'neutral'), count(*)
          FROM ai_verdicts v JOIN items i ON i.id=v.item_id
          WHERE v.verdict='relevant' AND i.published_at >= now() - interval '60 days'
+           AND i.owned_by IS DISTINCT FROM v.account_id
            AND EXISTS (SELECT 1 FROM matches m WHERE m.item_id=i.id AND m.account_id=v.account_id)
          GROUP BY 1,2,3,4,5""")
 
@@ -44,11 +45,16 @@ def purge():
 
 
 def job_news(days=1):
+    """v3: news collection goes through the job queue (outlet feeds + Google News with resolved links)."""
     def fn():
-        ids, stats = news.collect(days=days)
-        stats["new_matches"] = matching.match_items(ids)
-        refresh_daily_counts()
-        return stats
+        import time as _t
+
+        from . import handlers  # noqa: F401
+        from .queue import enqueue, tick
+        b = int(_t.time())
+        enqueue("discover_feeds", {"days": max(days, 1)}, dedupe_key=f"manual:feeds:{b}", priority=1)
+        enqueue("discover_google_news", {"days": max(days, 1)}, dedupe_key=f"manual:gn:{b}", priority=1)
+        return tick(budget_s=45, source="admin-news")
     return _run(f"news ({days}d)", fn)
 
 

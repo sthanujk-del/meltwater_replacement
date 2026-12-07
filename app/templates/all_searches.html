@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_icons.html" import icon, empty %}
+{% block title %}Searches · Echo{% endblock %}
+{% block content %}
+<h1>Searches</h1><p class="sub">Boolean searches per client. Editing re-runs matching on stored items only; it never triggers a paid call.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Client</th><th>Search</th><th>Category</th><th class="right">Version</th><th class="right">Matches</th><th>Status</th><th>Updated</th></tr></thead>
+<tbody>{% for s in rows %}<tr>
+<td>{{ s.account_name }}</td><td><a href="{{ url_for('main.editor', search_id=s.id) }}">{{ s.name }}</a></td><td><span class="pill">{{ s.category }}</span></td>
+<td class="right">v{{ s.version }}</td><td class="right">{{ s.n_matches|fmtnum }}</td>
+<td>{% if s.is_active %}<span class="pill positive">{{ icon('check') }}Active</span>{% else %}<span class="pill">Inactive</span>{% endif %}</td>
+<td class="meta" title="{{ s.updated_at|myt }}">{{ s.updated_at|ago }}</td></tr>{% else %}<tr><td colspan=7>{{ empty('No searches yet.') }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

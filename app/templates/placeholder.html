@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% from "_icons.html" import empty %}
+{% block title %}{{ title }} · Echo{% endblock %}
+{% block content %}<h1>{{ title }}</h1><div class="card" style="margin-top:16px">{{ empty(text) }}</div>{% endblock %}

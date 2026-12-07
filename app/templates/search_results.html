@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "_icons.html" import icon, platform_icon, empty, initials %}
+{% block title %}Search · Echo{% endblock %}
+{% block content %}
+<h1>Search</h1><p class="sub">{{ rows|length }} item{{ 's' if rows|length != 1 }} matching “{{ term }}”.</p>
+<div class="card">{% for it in rows %}
+<div class="feed-item" data-item="{{ it.id }}"><span class="avatar">{{ initials(it.outlet_name or it.outlet_or_author) }}</span>
+<div><div class="t">{{ it.title or (it.body or '')[:120] }}</div><div class="meta">{{ platform_icon(it.platform) }} {{ it.outlet_name or it.outlet_or_author }} · <span title="{{ it.published_at|myt }}">{{ it.published_at|dmy }}</span></div></div><div></div></div>
+{% else %}{{ empty('Nothing matches that search.') }}{% endfor %}</div>
+{% endblock %}
