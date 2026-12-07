@@ -44,6 +44,7 @@ OUTLET_FEEDS = {
     "paultan.org": "https://paultan.org/feed/",
     "Carlist": "https://www.carlist.my/news/feed",
     "WapCar": "https://www.wapcar.my/rss",
+    "Piston.my": "https://piston.my/feed/",
 }
 
 PAYWALLED = {"theedgemalaysia.com", "thestar.com.my", "utusan.com.my", "malaysiakini.com"}

@@ -19,7 +19,7 @@ MALAYSIAN_DOMAINS = {
     "motoqar.com", "autobuzz.my", "careta.my", "dsf.my", "theborneopost.com", "dailyexpress.com.my",
     "thevibes.com", "nanyang.com", "guangming.com.my", "kwongwah.com.my", "malaysiandigest.com", "bfm.my",
     "businesstoday.com.my", "theiskandar.com", "focusmalaysia.my", "harakahdaily.net", "mstar.com.my",
-    "beritaharian.my", "piam.org.my", "liam.org.my", "bnm.gov.my", "mtamalaysia.com.my",
+    "beritaharian.my", "piston.my", "carz.com.my", "lowyat.net", "soyacincau.com", "piam.org.my", "liam.org.my", "bnm.gov.my", "mtamalaysia.com.my",
 }
 
 TRACKING_PARAMS = re.compile(r"^(utm_|fbclid|gclid|ocid|cmpid|ref$|source$|igshid|si$)")

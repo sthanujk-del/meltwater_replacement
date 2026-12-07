@@ -16,7 +16,9 @@
     <form method="post" action="{{ url_for('main.admin_run', job='news') }}"><button class="btn primary">News (last 24h)</button></form>
     <form method="post" action="{{ url_for('main.admin_run', job='backfill') }}"><button class="btn">News 7-day backfill</button></form>
     <form method="post" action="{{ url_for('main.admin_run', job='social') }}"><button class="btn">Social (Bright Data + YouTube)</button></form>
+    <form method="post" action="{{ url_for('main.admin_run', job='collect') }}"><button class="btn">Collect Bright Data snapshots</button></form>
     <form method="post" action="{{ url_for('main.admin_run', job='filter') }}"><button class="btn">Run AI filter</button></form>
+    <a class="btn" href="{{ url_for('main.targeted') }}">Targeted test run…</a>
     <form method="post" action="{{ url_for('main.admin_run', job='counts') }}"><button class="btn">Recompute daily counts</button></form>
   </div>
   <p class="small muted">Each run stops after {{ config_budget|default('about 4') }} minutes and leaves the rest for the next run. Scheduled runs: see DECISIONS.md.</p>

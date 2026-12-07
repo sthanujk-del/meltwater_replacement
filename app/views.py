@@ -441,7 +441,7 @@ def admin():
 def admin_run(job):
     fn = {"news": lambda: jobs.job_news(days=int(request.form.get("days", 1))),
           "backfill": lambda: jobs.job_news(days=7),
-          "social": jobs.job_social, "filter": jobs.job_filter,
+          "social": jobs.job_social, "filter": jobs.job_filter, "collect": jobs.job_collect,
           "counts": lambda: (jobs.refresh_daily_counts(), {"job": "counts", "ok": True})[1]}.get(job)
     if not fn:
         abort(404)
@@ -449,6 +449,57 @@ def admin_run(job):
     flash(f"{job}: {json.dumps({k: v for k, v in result.items() if k != 'job'}, default=str)[:400]}",
           "ok" if result.get("ok") else "error")
     return redirect(url_for("main.admin"))
+
+
+TARGETED_DEFAULTS = {
+    "account": "bmw",
+    "search_name": "Test: UM rural electrification",
+    "search_text": ('("Universiti Malaya" OR "University of Malaya" OR caseSensitive:(UM) OR UMPEDAC)\n'
+                    'AND (BMW OR MINI)\n'
+                    'AND (battery OR batteries OR "second-life" OR "second life" OR "2nd life" OR "2nd-life" OR rural\n'
+                    '     OR electrification OR village* OR repurpos* OR "used EV")'),
+    "domains": "carlist.my\npiston.my",
+    "queries": 'BMW "Universiti Malaya"\nBMW UM second-life battery\nBMW rural electrification',
+    "instagram": "https://www.instagram.com/carlistmy/\nhttps://www.instagram.com/piston.my/",
+    "tiktok": "https://www.tiktok.com/@carlistmy",
+    "windows": "2026-01-12..2026-01-25, 2026-08-05..2026-08-18",
+    "posts_per_window": "30",
+}
+
+
+@bp.route("/admin/targeted", methods=["GET", "POST"])
+def targeted():
+    from . import targeted as tg
+    if request.method == "GET":
+        return render_template("targeted.html", f=TARGETED_DEFAULTS, result=None)
+    f = request.form
+    a = account_or_404(f["account"])
+    # create or update the topic search for this account (versioned like any other search)
+    text = f.get("search_text", "").strip()
+    search_id = None
+    if text:
+        res = parse(text)
+        if not res.ok:
+            flash(f"Search has a syntax error: {res.error}", "error")
+            return render_template("targeted.html", f=f, result=None)
+        s = q1("SELECT * FROM searches WHERE account_id=%s AND name=%s", (a["id"], f["search_name"]))
+        if not s:
+            s = q1("""INSERT INTO searches (account_id, name, category, query_text, updated_by)
+                      VALUES (%s,%s,'company',%s,'test') RETURNING *""", (a["id"], f["search_name"], text))
+            x("INSERT INTO search_versions (search_id, version, query_text, created_by, note) VALUES (%s,1,%s,'test','targeted test')",
+              (s["id"], text))
+        elif s["query_text"] != text:
+            _save_version({**s}, text, "targeted test", user="test")
+        search_id = s["id"]
+    lines = lambda k: [v.strip() for v in f.get(k, "").splitlines() if v.strip()]  # noqa: E731
+    result = tg.run(domains=lines("domains"), queries=lines("queries"), instagram=lines("instagram"),
+                    tiktok=lines("tiktok"), windows_text=f.get("windows", ""),
+                    posts_per_window=max(1, min(100, int(f.get("posts_per_window") or 30))))
+    if search_id:
+        matching.rerun_search(search_id)
+    jobs.refresh_daily_counts()
+    result["search_id"] = search_id
+    return render_template("targeted.html", f=f, result=result)
 
 
 @bp.route("/admin/terms/<int:term_id>/confirm", methods=["POST"])

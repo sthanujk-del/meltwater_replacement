@@ -63,6 +63,16 @@ def job_social():
     return _run("social", fn)
 
 
+def job_collect():
+    """Download finished Bright Data snapshots only (no new triggers, no YouTube)."""
+    def fn():
+        ids, snap = social.collect_snapshots()
+        new_matches = matching.match_items(ids)
+        refresh_daily_counts()
+        return {"brightdata_collect": snap, "new_items": len(ids), "new_matches": new_matches}
+    return _run("collect snapshots", fn)
+
+
 def job_filter():
     def fn():
         stats = ai.run_filter()

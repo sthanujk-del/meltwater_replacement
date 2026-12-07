@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Targeted test run</h1>
+<p class="sub">Look for one topic in chosen publications: their websites (Google News <code>site:</code> search and the site's own search feed) and their Instagram / TikTok profiles via Bright Data, limited to date windows. Bright Data runs asynchronously: after triggering, wait a few minutes and press <b>Collect Bright Data snapshots</b> on the Admin page, then <b>Run AI filter</b>.</p>
+{% if result %}
+<div class="card" style="margin-bottom:16px"><h2>Result</h2>
+<ul class="small">{% for l in result.log %}<li>{{ l }}</li>{% endfor %}</ul>
+<p class="small muted">{{ result.seconds }} s.{% if result.search_id %} <a href="{{ url_for('main.editor', search_id=result.search_id) }}">Open the topic search and its matches →</a>{% endif %}</p>
+</div>
+{% endif %}
+<form method="post" class="card grid" style="gap:12px">
+  <div class="row"><label>Account <select name="account">{% for a in nav_accounts %}<option value="{{ a.slug }}" {{ 'selected' if f.account==a.slug }}>{{ a.name }}</option>{% endfor %}</select></label>
+  <label>Search name <input type="text" name="search_name" value="{{ f.search_name }}" style="width:280px"></label></div>
+  <label>Boolean search for the topic (saved as a versioned search on the account)<textarea name="search_text" rows="5" style="width:100%" class="mono">{{ f.search_text }}</textarea></label>
+  <div class="grid g2">
+    <label>Websites (one domain per line)<textarea name="domains" rows="3" style="width:100%">{{ f.domains }}</textarea></label>
+    <label>Website search queries (one per line)<textarea name="queries" rows="3" style="width:100%">{{ f.queries }}</textarea></label>
+    <label>Instagram profile URLs<textarea name="instagram" rows="3" style="width:100%">{{ f.instagram }}</textarea></label>
+    <label>TikTok profile URLs<textarea name="tiktok" rows="3" style="width:100%">{{ f.tiktok }}</textarea></label>
+  </div>
+  <div class="row"><label>Date windows <input type="text" name="windows" value="{{ f.windows }}" style="width:420px"></label>
+  <label>Max posts per profile per window <input type="text" name="posts_per_window" value="{{ f.posts_per_window }}" style="width:60px"></label></div>
+  <div><button class="btn primary">Run targeted test</button> <span class="small muted">Bright Data spend is reserved up front: profiles × windows × max posts.</span></div>
+</form>
+{% endblock %}

@@ -25,6 +25,8 @@ DATASETS = {
     "instagram": lambda: config.BD_DATASET_INSTAGRAM_POSTS,
     "tiktok": lambda: config.BD_DATASET_TIKTOK_POSTS,
 }
+# "discover posts by profile URL" method name differs per scraper (Bright Data docs, Dec 2026)
+DISCOVER_BY = {"facebook": "url", "instagram": "url", "tiktok": "profile_url"}
 
 
 def _bd_headers():
@@ -57,6 +59,12 @@ def _int(v):
 def _date(v):
     if not v:
         return None
+    if isinstance(v, (int, float)) or (isinstance(v, str) and v.isdigit()):
+        try:
+            ts = float(v)
+            return datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, tz=timezone.utc)
+        except (ValueError, OverflowError):
+            return None
     try:
         return datetime.fromisoformat(str(v).replace("Z", "+00:00"))
     except ValueError:
@@ -67,17 +75,18 @@ def normalise_record(platform, r):
     """Map a Bright Data post record (field names differ per scraper) to our item fields."""
     url = _first(r, "url", "post_url", "input_url")
     text = _first(r, "content", "description", "caption", "post_text", "text", default="")
-    author = _first(r, "user_username_raw", "page_name", "user_posted", "profile_name", "account", "author",
+    author = _first(r, "user_username_raw", "page_name", "user_posted", "profile_username", "profile_name", "account", "author",
                     "user_name", default=platform)
     metrics = {
         "likes": _int(_first(r, "likes", "num_likes", "digg_count", "likes_count")),
-        "comments": _int(_first(r, "num_comments", "comments_count", "comment_count", "num_comments_count")),
+        "comments": _int(_first(r, "num_comments", "comments_count", "comment_count", "num_comments_count")
+                         if not isinstance(r.get("comments"), (int, str)) else r.get("comments")),
         "views": _int(_first(r, "video_view_count", "play_count", "views", "video_play_count", "view_count")),
         "shares": _int(_first(r, "num_shares", "share_count", "shares")),
         "saves": _int(_first(r, "collect_count", "saves", "num_saves")),
     }
     metrics = {k: v for k, v in metrics.items() if v is not None}
-    comments = r.get("top_comments") or r.get("latest_comments") or r.get("comments") or []
+    comments = r.get("top_comments") or r.get("latest_comments") or (r.get("comments") if isinstance(r.get("comments"), list) else []) or []
     if isinstance(comments, list) and comments:
         metrics["top_comments"] = [
             {"author": _first(c, "user_commenting", "commenter_user_name", "user", default=""),
@@ -89,8 +98,25 @@ def normalise_record(platform, r):
     title = (text or "").strip().split("\n")[0][:140] or f"{platform} post by {author}"
     return {
         "url": url, "title": title, "body": text, "outlet": author, "metrics": metrics,
-        "published_at": _date(_first(r, "date_posted", "create_time", "timestamp", "date")), "media_url": media,
+        "published_at": _date(_first(r, "date_posted", "create_time", "datetime", "timestamp", "date")), "media_url": media,
     }
+
+
+def bd_trigger(platform, inputs, expected, note=None):
+    """Trigger one Bright Data 'discover posts by profile URL' snapshot. Reserves `expected` records first."""
+    if not config.BRIGHTDATA_API_KEY:
+        raise RuntimeError("BRIGHTDATA_API_KEY is not set")
+    spend.guard("brightdata", expected)
+    r = httpx.post(f"{BD}/trigger", headers=_bd_headers(), timeout=30,
+                   params={"dataset_id": DATASETS[platform](), "include_errors": "true", "type": "discover_new",
+                           "discover_by": DISCOVER_BY[platform]},
+                   json={"input": inputs})
+    if r.status_code >= 400:
+        raise RuntimeError(f"Bright Data {r.status_code}: {r.text[:300]}")
+    sid = r.json()["snapshot_id"]
+    x("INSERT INTO social_snapshots (snapshot_id, platform, expected_records) VALUES (%s,%s,%s)",
+      (sid, platform, expected))
+    return sid
 
 
 def trigger_snapshots():
@@ -112,14 +138,7 @@ def trigger_snapshots():
                   for h in handles]
         expected = len(inputs) * config.BD_POSTS_PER_PROFILE
         try:
-            spend.guard("brightdata", expected)
-            r = httpx.post(f"{BD}/trigger", headers=_bd_headers(), json=inputs, timeout=30,
-                           params={"dataset_id": ds(), "include_errors": "true", "type": "discover_new",
-                                   "discover_by": "url"})
-            r.raise_for_status()
-            sid = r.json()["snapshot_id"]
-            x("INSERT INTO social_snapshots (snapshot_id, platform, expected_records) VALUES (%s,%s,%s)",
-              (sid, platform, expected))
+            sid = bd_trigger(platform, inputs, expected)
             out[platform] = f"triggered {sid}"
         except spend.SpendCapExceeded as e:
             out[platform] = str(e)
@@ -154,6 +173,15 @@ def collect_snapshots(deduper=None):
             if isinstance(records, dict):
                 records = records.get("data") or []
             spend.record("brightdata", len(records), 0, f"{platform} snapshot {sid}")
+            flat = []
+            for rec in records:
+                if isinstance(rec, dict) and isinstance(rec.get("posts"), list) and not rec.get("description"):
+                    for p_ in rec["posts"]:
+                        if isinstance(p_, dict):
+                            flat.append({**p_, "user_posted": rec.get("account") or rec.get("profile_name")})
+                else:
+                    flat.append(rec)
+            records = flat
             count = 0
             for rec in records:
                 if not isinstance(rec, dict) or rec.get("error"):

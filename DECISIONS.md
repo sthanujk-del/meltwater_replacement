@@ -57,3 +57,10 @@ Choices made while building autonomously (per CLAUDE.md). Newest context first w
 - Confirm the exact social profile URLs (Admin → Collection terms → Confirm).
 - Confirm the Zurich NOT-block terms added after the original was cut off at `"FC` (FC Zurich, FC Zürich, Zurich Film Festival, Lake Zurich, Zurich Marathon, "Zurich, Switzerland").
 - Vercel plan (Hobby vs Pro) decides whether to use Vercel Cron alone or the GitHub Actions scheduler.
+
+## 7 Dec, evening: targeted test run
+- Bright Data trigger body fixed to the documented shape `{"input": [...]}`; "discover posts by profile URL" uses `discover_by=url` for Instagram/Facebook and `discover_by=profile_url` for TikTok (dataset IDs `gd_lk5ns7kz21pck8jpis` Instagram posts, `gd_lu702nij2f790tmv9h` TikTok posts, per Bright Data API reference). Instagram records shaped as profiles with a `posts` array are flattened.
+- New **Admin → Targeted test run** page: one topic, chosen websites (Google News `site:` search + the site's WordPress search feed `/?s=…&feed=rss2`, full text via trafilatura), chosen Instagram/TikTok profiles, date windows (Bright Data `start_date`/`end_date`, MM-DD-YYYY) and a per-window post cap. The topic Boolean search is saved as a normal versioned search on the account.
+- First use: BMW Group Malaysia × Universiti Malaya second-life EV battery / rural electrification story, on Carlist.my and Piston.my. Windows 12–25 Jan 2026 (partnership announcement, ~15–16 Jan) and 5–18 Aug 2026 (campus chargers / rural electrification update, ~10 Aug). 30 posts max per profile per window = at most 180 Bright Data records.
+- New Admin button **Collect Bright Data snapshots** downloads finished snapshots without triggering new ones.
+- piston.my added to Malaysian domains and outlet RSS feeds.
