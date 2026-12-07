@@ -64,3 +64,10 @@ Choices made while building autonomously (per CLAUDE.md). Newest context first w
 - First use: BMW Group Malaysia × Universiti Malaya second-life EV battery / rural electrification story, on Carlist.my and Piston.my. Windows 12–25 Jan 2026 (partnership announcement, ~15–16 Jan) and 5–18 Aug 2026 (campus chargers / rural electrification update, ~10 Aug). 30 posts max per profile per window = at most 180 Bright Data records.
 - New Admin button **Collect Bright Data snapshots** downloads finished snapshots without triggering new ones.
 - piston.my added to Malaysian domains and outlet RSS feeds.
+
+## 8 Dec, early: Bright Data Web Unlocker for blocked websites
+
+- carlist.my returns 403 and piston.my times out when fetched from Vercel. Their own site search can't be read directly.
+- Added `app/ingest/unlocker.py`: the same `BRIGHTDATA_API_KEY` plus a Web Unlocker zone name in `BRIGHTDATA_UNLOCKER_ZONE`, requested through a Malaysian IP (`country: my`). It's used only after a direct fetch fails.
+- New spend cap `unlocker`: 2,000 pages by default (`CAP_UNLOCKER_REQUESTS`), about USD 3 at USD 1.50 per 1,000. Targeted runs read at most 15 article pages per site through it.
+- Site search accepts a bare domain (the WordPress `?s=…&feed=rss2` feed is assumed) or a search URL template with `{q}`. An HTML results page is parsed for article links on the same domain.

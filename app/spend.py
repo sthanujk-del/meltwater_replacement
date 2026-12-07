@@ -32,6 +32,7 @@ def caps():
         "anthropic": {"unit": "USD", "cap": config.CAP_ANTHROPIC_USD, "period": "total"},
         "brightdata": {"unit": "records", "cap": config.CAP_BRIGHTDATA_RECORDS, "period": "total"},
         "youtube": {"unit": "quota units", "cap": config.CAP_YOUTUBE_UNITS_PER_DAY, "period": "today (PT)"},
+        "unlocker": {"unit": "web pages", "cap": config.CAP_UNLOCKER_REQUESTS, "period": "total"},
     }
 
 

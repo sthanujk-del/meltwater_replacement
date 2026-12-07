@@ -13,7 +13,7 @@
   <label>Search name <input type="text" name="search_name" value="{{ f.search_name }}" style="width:280px"></label></div>
   <label>Boolean search for the topic (saved as a versioned search on the account)<textarea name="search_text" rows="5" style="width:100%" class="mono">{{ f.search_text }}</textarea></label>
   <div class="grid g2">
-    <label>Websites (one domain per line)<textarea name="domains" rows="3" style="width:100%">{{ f.domains }}</textarea></label>
+    <label>Websites (one domain per line, or a search URL with {q}, e.g. https://www.carlist.my/news?q={q})<textarea name="domains" rows="3" style="width:100%">{{ f.domains }}</textarea></label>
     <label>Website search queries (one per line)<textarea name="queries" rows="3" style="width:100%">{{ f.queries }}</textarea></label>
     <label>Instagram profile URLs<textarea name="instagram" rows="3" style="width:100%">{{ f.instagram }}</textarea></label>
     <label>TikTok profile URLs<textarea name="tiktok" rows="3" style="width:100%">{{ f.tiktok }}</textarea></label>
